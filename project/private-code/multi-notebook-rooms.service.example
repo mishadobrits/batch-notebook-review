@@ -1,0 +1,21 @@
+[Unit]
+Description=Batch Notebook Review rooms
+After=network.target
+
+[Service]
+Type=simple
+User=batch-notebook-review
+Group=batch-notebook-review
+WorkingDirectory=/opt/batch-notebook-review
+ExecStart=/usr/bin/python3 /opt/batch-notebook-review/project/private-code/multi_notebook_grader_server.py --database /var/lib/batch-notebook-review/rooms.sqlite3 --host 127.0.0.1 --port 4174 --session-secret-file /etc/batch-notebook-review/rooms-session-secret --admin-token-file /etc/batch-notebook-review/rooms-admin-token --secure-cookies
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/batch-notebook-review
+
+[Install]
+WantedBy=multi-user.target
