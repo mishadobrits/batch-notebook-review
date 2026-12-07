@@ -98,7 +98,10 @@ def clean_base_url(value: str) -> str:
         raise CreateRoomError("Base URL must be a complete http:// or https:// URL without a query or fragment.")
     if parsed.username is not None or parsed.password is not None:
         raise CreateRoomError("Base URL must not contain URL credentials.")
-    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
+    path = parsed.path.rstrip("/")
+    if path == "/rooms":
+        path = ""
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
 def read_notebook(path_value: str, label: str) -> tuple[Path, bytes]:

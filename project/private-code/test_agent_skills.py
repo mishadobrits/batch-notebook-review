@@ -98,6 +98,14 @@ class TaskRangeTests(unittest.TestCase):
         self.assertEqual(notes[1]["runtime_note_id"], "task-range-preview-2")
 
 
+class CreateRoomHelperTests(unittest.TestCase):
+    def test_room_index_url_is_accepted_as_the_hosted_base_url(self):
+        self.assertEqual(
+            create_room.clean_base_url("https://grader.example.test:9443/rooms/"),
+            "https://grader.example.test:9443",
+        )
+
+
 class SkillIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
