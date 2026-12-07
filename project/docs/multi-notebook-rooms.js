@@ -242,6 +242,11 @@
       this.warn("Another grader changed a note while this note editor is open. Close it, then reload the server version or save your edit to resolve the conflict.");
     }
   };
+  RoomAdapter.prototype.applyViewpoint = function (viewpoint) {
+    if (window.MultiNotebookGrader && window.MultiNotebookGrader.moveToRoomViewpoint) {
+      window.MultiNotebookGrader.moveToRoomViewpoint(viewpoint).catch(function (error) { this.warn(error.message); }.bind(this));
+    }
+  };
 
   RoomAdapter.prototype.refresh = async function (force) {
     if (!this.workspace || force) {

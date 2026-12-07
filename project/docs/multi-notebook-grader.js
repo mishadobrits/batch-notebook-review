@@ -1292,6 +1292,7 @@
     state.notebookGrades = notebookGrades;
     applyGradeDecoration();
     updateDashboard();
+    if (workspace.viewpoint && roomAdapter && typeof roomAdapter.applyViewpoint === "function") roomAdapter.applyViewpoint(workspace.viewpoint);
     return { deferred: deferred };
   }
 
@@ -3801,6 +3802,13 @@
     setStatus: setStatus,
     showToast: showToast,
     applyRoomWorkspace: applyRoomWorkspace,
+    moveToRoomViewpoint: function (viewpoint) {
+      var index = state.submissions.findIndex(function (item) { return item.roomHandle === viewpoint.submission_handle; });
+      if (index < 0) return Promise.resolve(false);
+      var position = viewpoint.position || {};
+      var coordinate = { logicalIndex: Number(position.logicalIndex) || 0, progress: Number(position.progress) || 0 };
+      return selectColumn(index, false).then(function (column) { if (column && column.doc) scrollToLogical(column, coordinate); return true; });
+    },
     roomGradeSnapshot: roomGradeSnapshot,
     roomNotesSnapshot: function (studentIndex) {
       return roomColumnNotes(state.columns[studentIndex]);

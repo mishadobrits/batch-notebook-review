@@ -19,6 +19,7 @@ Available operations are:
 
 - `workspace` — read tasks, submissions, notes, grades, versions, and the current change sequence;
 - `changes --after SEQUENCE` — read note and grade changes after a known sequence;
+- `viewpoint --student STUDENT.ipynb --position JSON` — move the shared grader view to the selected notebook. `JSON` accepts zero-based `logicalIndex` and/or a `progress` value from 0 to 1;
 - `note-create`, `note-update`, and `note-delete`;
 - `task-grade-set` and `task-grade-delete`;
 - `notebook-grade-set` and `notebook-grade-delete`.

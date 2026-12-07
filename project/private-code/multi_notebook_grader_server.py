@@ -270,6 +270,12 @@ class RoomStore:
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY(room_id, submission_handle)
                 );
+                CREATE TABLE IF NOT EXISTS room_viewpoints (
+                    room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+                    submission_handle TEXT NOT NULL,
+                    position TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS events (
                     room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
                     sequence INTEGER NOT NULL,
@@ -655,11 +661,34 @@ class RoomStore:
             notebook_grades = [self._grade_resource(row, "notebook") for row in db.execute(
                 "SELECT * FROM notebook_grades WHERE room_id=? ORDER BY submission_handle", (room_id,)
             )]
+            viewpoint_row = db.execute("SELECT * FROM room_viewpoints WHERE room_id=?", (room_id,)).fetchone()
             return {
                 "room": {"id": room_id, "status": room["status"], "sequence": room["sequence"]},
                 "tasks": tasks, "submissions": handles, "notes": notes,
                 "task_grades": task_grades, "notebook_grades": notebook_grades,
+                "viewpoint": ({"submission_handle": viewpoint_row["submission_handle"], "position": json.loads(viewpoint_row["position"]), "updated_at": viewpoint_row["updated_at"]} if viewpoint_row else None),
             }
+
+    def set_viewpoint(self, room_id: str, handle: str, position: Any, actor: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(position, dict):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "position must be an object")
+        if not any(key in position for key in ("logicalIndex", "logical_index", "progress", "cell_id")):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "position must include logicalIndex, progress, or cell_id")
+        clean = dict(position)
+        if "logical_index" in clean and "logicalIndex" not in clean:
+            clean["logicalIndex"] = clean.pop("logical_index")
+        if "logicalIndex" in clean:
+            try: clean["logicalIndex"] = max(0, int(clean["logicalIndex"]))
+            except (TypeError, ValueError) as error: raise ApiError(HTTPStatus.BAD_REQUEST, "logicalIndex must be an integer") from error
+        if "progress" in clean:
+            try: clean["progress"] = max(0, min(1, float(clean["progress"])))
+            except (TypeError, ValueError) as error: raise ApiError(HTTPStatus.BAD_REQUEST, "progress must be a number") from error
+        with self.transaction() as db:
+            self._ensure_mutable_submission(db, room_id, handle)
+            timestamp = now_iso()
+            db.execute("INSERT INTO room_viewpoints(room_id,submission_handle,position,updated_at) VALUES(?,?,?,?) ON CONFLICT(room_id) DO UPDATE SET submission_handle=excluded.submission_handle,position=excluded.position,updated_at=excluded.updated_at", (room_id, handle, compact_json(clean), timestamp))
+            self._event(db, room_id, actor["actor"], actor["kind"], "viewpoint", "updated", handle, "viewpoint", None, {"submission_handle": handle, "position": clean, "updated_at": timestamp})
+        return {"submission_handle": handle, "position": clean, "updated_at": timestamp}
 
     @staticmethod
     def _public_task(row: sqlite3.Row) -> dict[str, Any]:
@@ -689,7 +718,7 @@ class RoomStore:
         with closing(self._connect()) as db:
             room = self._room(db, room_id)
             rows = db.execute(
-                "SELECT * FROM events WHERE room_id=? AND sequence>? AND entity IN ('note','task_grade','notebook_grade') ORDER BY sequence",
+                "SELECT * FROM events WHERE room_id=? AND sequence>? AND entity IN ('note','task_grade','notebook_grade','viewpoint') ORDER BY sequence",
                 (room_id, after),
             )
             changes = []
@@ -1235,6 +1264,14 @@ def make_handler(
                     if result["session_type"] == "browser":
                         response.pop("token", None)
                     self._json(HTTPStatus.OK, response, headers=headers)
+                    return
+                match = re.fullmatch(r"/api/v1/rooms/([0-9a-f-]{36})/viewpoint", path)
+                if match:
+                    room_id = match.group(1)
+                    value = self._body()
+                    handle = required_text(value.get("submission_handle") if isinstance(value, dict) else None, "submission_handle")
+                    position = value.get("position") if isinstance(value, dict) else None
+                    self._json(HTTPStatus.OK, store.set_viewpoint(room_id, handle, position, self._actor(room_id)))
                     return
                 match = re.fullmatch(r"/api/v1/rooms/([0-9a-f-]{36})/admin/(archive|restore|rotate-invitation|rotate-admin-credential)", path)
                 if match:

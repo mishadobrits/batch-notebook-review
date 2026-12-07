@@ -171,6 +171,9 @@ class RoomClient:
         except KeyError as error:
             raise ControlError("The selected student notebook is not in the exact joined notebook set.") from error
 
+    def viewpoint(self, handle: str, position: dict[str, Any]) -> dict[str, Any]:
+        return self.api("viewpoint", "POST", value={"submission_handle": handle, "position": position})
+
 
 def find_current(workspace: dict[str, Any], kind: str, handle: str, resource_id: str | None) -> dict[str, Any] | None:
     collection = {
@@ -246,6 +249,9 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--timeout", type=float, default=30.0)
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("workspace")
+    viewpoint = commands.add_parser("viewpoint", help="move the grader viewpoint")
+    viewpoint.add_argument("--student", required=True)
+    viewpoint.add_argument("--position", required=True, help="JSON object, e.g. '{\"logicalIndex\": 12}'")
     changes = commands.add_parser("changes")
     changes.add_argument("--after", type=int, default=0)
     for name in ("note-create", "note-update", "note-delete"):
@@ -279,6 +285,11 @@ def run(arguments: argparse.Namespace) -> dict[str, Any]:
         if arguments.after < 0:
             raise ControlError("Change sequence must not be negative.")
         return client.api(f"changes?after={arguments.after}")
+    if arguments.command == "viewpoint":
+        try: position = json.loads(arguments.position)
+        except json.JSONDecodeError as error: raise ControlError("--position must be a JSON object") from error
+        if not isinstance(position, dict): raise ControlError("--position must be a JSON object")
+        return client.viewpoint(client.handle(arguments.student), position)
     return mutate(client, arguments)
 
 

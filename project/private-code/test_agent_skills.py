@@ -276,6 +276,16 @@ class SkillIntegrationTests(unittest.TestCase):
             created, "notebook-grade-delete", student=str(self.student_a)
         ))["deleted"])
 
+    def test_agent_can_set_shared_viewpoint(self):
+        created = self.create()
+        result = room_control.run(self.control_args(
+            created, "viewpoint", student=str(self.student_a), position='{"logicalIndex": 12, "progress": 0.25}'
+        ))
+        self.assertEqual(result["position"]["logicalIndex"], 12)
+        workspace = room_control.run(self.control_args(created, "workspace"))
+        self.assertEqual(workspace["viewpoint"]["submission_handle"], workspace["submissions"][0])
+        self.assertEqual(workspace["viewpoint"]["position"]["progress"], 0.25)
+
     def test_concurrent_conflict_inactive_room_and_new_session(self):
         created = self.create()
         client = room_control.RoomClient(self.control_args(created, "workspace"))
