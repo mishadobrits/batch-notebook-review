@@ -22,6 +22,46 @@
   var adminKey = roomId ? "multi-notebook-room-admin::" + roomId : "";
   var invitationKey = roomId ? "multi-notebook-room-invitation::" + roomId : "";
 
+  function fragmentParameters(hash) {
+    var value = String(hash || "").replace(/^#\??/, "");
+    return value.indexOf("=") >= 0 ? new URLSearchParams(value) : null;
+  }
+
+  function roomLinkParameters(search, hash) {
+    var query = new URLSearchParams(String(search || "").replace(/^\?/, ""));
+    var fragment = fragmentParameters(hash);
+    var name = query.get("name") || "";
+    var invitation = query.get("invitation") || "";
+    if (fragment) {
+      if (fragment.has("name")) name = fragment.get("name") || "";
+      if (fragment.has("invitation")) invitation = fragment.get("invitation") || "";
+    }
+    return { name: name.trim(), invitation: invitation.trim() };
+  }
+
+  function removeInvitationFromAddress() {
+    var current = new URL(window.location.href);
+    var changed = current.searchParams.has("invitation");
+    current.searchParams.delete("invitation");
+    var fragment = fragmentParameters(current.hash);
+    if (fragment && fragment.has("invitation")) {
+      changed = true;
+      fragment.delete("invitation");
+      current.hash = fragment.toString() ? "#" + fragment.toString() : "";
+    }
+    if (changed) {
+      window.history.replaceState(window.history.state, "", current.pathname + current.search + current.hash);
+    }
+  }
+
+  var linkedAccess = roomId
+    ? roomLinkParameters(window.location.search, window.location.hash)
+    : { name: "", invitation: "" };
+  if (roomId && linkedAccess.invitation) {
+    sessionStorage.setItem(invitationKey, linkedAccess.invitation);
+    removeInvitationFromAddress();
+  }
+
   function finishRoomBoot() {
     document.documentElement.classList.remove("room-booting");
   }
@@ -100,14 +140,6 @@
     return new Uint8Array(await file.arrayBuffer());
   }
 
-  function bytesToBase64(bytes) {
-    var binary = "";
-    for (var offset = 0; offset < bytes.length; offset += 0x8000) {
-      binary += String.fromCharCode.apply(null, bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
-    }
-    return btoa(binary);
-  }
-
   async function sha256(bytes) {
     var digest = await crypto.subtle.digest("SHA-256", bytes);
     return Array.from(new Uint8Array(digest)).map(function (value) {
@@ -147,6 +179,20 @@
       seen[id] = true;
     });
     return notebook;
+  }
+
+  function notebookManifest(record) {
+    return {
+      notebook_name: record.file.name,
+      sha256: record.sha256,
+      cells: record.notebook.cells.map(function (cell) {
+        return {
+          id: String(cell && cell.id || ""),
+          cell_type: String(cell && cell.cell_type || ""),
+          source: Array.isArray(cell && cell.source) ? cell.source.join("") : String(cell && cell.source || ""),
+        };
+      }),
+    };
   }
 
   function canonical(value) {
@@ -399,7 +445,7 @@
           '<div class="loader-actions"><a href="/rooms/admin?room=' + roomId + '">Open private room administration</a></div>'
         : "");
     var remembered = localStorage.getItem("multi-notebook-room-actor") || "";
-    document.getElementById("room-actor").value = remembered;
+    document.getElementById("room-actor").value = linkedAccess.name || remembered;
     document.querySelector("h1").textContent = setup ? "Configure multi-notebook grading room" : "Open multi-notebook grading room";
     Grader.setRoomAdapter(adapter);
     finishRoomBoot();
@@ -492,21 +538,21 @@
       method: "PUT", headers: authorization(adminToken),
       body: JSON.stringify({
         actor: actor,
-        base: { notebook_name: baseRecord.file.name, content_base64: bytesToBase64(baseRecord.bytes) },
+        base: notebookManifest(baseRecord),
         students: studentRecords.map(function (record, index) {
           var studentName = adapterStudentName(record.file).trim();
           if (!studentName) throw new Error("Enter a name for every student notebook.");
           var matchesStudent = function (grade) {
             return grade && (grade.student === record.file.name || grade.student === studentName);
           };
-          return {
+          return Object.assign(notebookManifest(record), {
             student_name: studentName, notebook_name: record.file.name,
-            content_base64: bytesToBase64(record.bytes), notes: notes[index],
+            notes: notes[index],
             task_grades: taskGradeRecords.filter(matchesStudent).map(function (grade) {
               return Object.assign({}, grade, { task_id: grade.task_id || grade.taskId });
             }),
             notebook_grade: notebookGradeRecords.find(matchesStudent) || null,
-          };
+          });
         }),
         tasks: tasks,
       }),

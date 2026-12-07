@@ -8,11 +8,11 @@ The server uses only the Python standard library and SQLite. The browser interfa
 
 - room names, status, timestamps, and credential digests;
 - student and notebook names in administrator-only views;
-- SHA-256 hashes of the exact uploaded notebook bytes;
+- SHA-256 hashes of the exact local notebook bytes;
 - code and Markdown cell source with deterministic cell IDs;
 - task definitions, notes, grades, versions, and append-only audit history.
 
-It does not retain complete notebook files, notebook outputs, execution counts, or notebook metadata. Raw uploads are parsed and discarded after their hashes and source cells are stored.
+It does not receive or retain complete notebook files, notebook outputs, execution counts, attachments, or notebook/cell metadata. Room-creation clients compute exact hashes locally and upload only those hashes plus normalized cell IDs, types, and source text.
 
 Graders must provide both the room invitation and the exact complete set of local notebook hashes. Successful grader and agent responses use opaque submission handles and do not expose stored names, hashes, or source.
 
@@ -59,13 +59,23 @@ The example systemd unit is [`project/private-code/multi-notebook-rooms.service.
 
 Use `--secure-cookies` whenever the public endpoint is HTTPS. Back up the SQLite database together with its WAL state using SQLite-aware tooling.
 
-The public room-creation endpoint intentionally has no built-in throttling, quota, or automatic expiry. The fixed HTTP request boundary is 128 MB. Operators exposing the service publicly should add monitoring and, where appropriate, reverse-proxy rate or body-size controls.
+The public room-creation endpoint intentionally has no built-in throttling, quota, or automatic expiry. The fixed HTTP request boundary is 8 MiB. Operators exposing the service publicly should add monitoring and, where appropriate, reverse-proxy rate or body-size controls.
 
 ## Documentation
 
 - [Room API and privacy boundary](project/docs/MULTI_NOTEBOOK_ROOMS_API.md)
 - [Restricted API guide for agents](AGENT_API.md)
 - [Standalone grader guide](project/docs/MULTI_NOTEBOOK_GRADER_GUIDE.md)
+
+## Portable agent skills
+
+The directly invokable skills under `.agents/skills/` can be copied into an agent product's supported skill location:
+
+- `batch-notebook-create-room` creates and opens a room and includes the interface-independent task-range format;
+- `batch-notebook-join-room` verifies and opens an existing room;
+- `batch-notebook-control-room` reads and changes notes and grades through restricted room access.
+
+Each skill's `SKILL.md` describes the user interaction and invokes dependency-free Python helpers from its own `scripts/` directory.
 
 The historical `multi-notebook-*` filenames and browser storage keys remain unchanged for compatibility with existing exports and deployments.
 
@@ -75,5 +85,6 @@ The historical `multi-notebook-*` filenames and browser storage keys remain unch
 - `project/private-code/test_multi_notebook_grader_server.py` — dependency-free server tests;
 - `project/private-code/multi-notebook-rooms.service.example` — hardened systemd example;
 - `project/docs/` — browser application, renderer, and vendored browser dependencies.
+- `.agents/skills/` — portable create, join, and control-room skills.
 
 Third-party notices are retained next to their vendored assets, including KaTeX, jsdiff, and the LaTeX diff bundle.

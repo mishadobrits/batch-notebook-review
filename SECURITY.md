@@ -13,7 +13,7 @@ Batch Notebook Review is designed to run behind an HTTPS reverse proxy. Do not e
 
 Anyone who can reach the service can create a persistent draft room. The application does not implement creation throttling, per-user storage quotas, or automatic room expiry. Operators are responsible for monitoring disk usage and request volume and for adding reverse-proxy controls when needed.
 
-The application accepts request bodies up to 128 MB because notebook uploads may contain large outputs before the server discards them. Consider a lower reverse-proxy limit if your notebooks are known to be smaller.
+The application accepts request bodies up to 8 MiB. Room setup rejects complete notebook uploads and accepts only exact local-file hashes plus normalized cell IDs, types, and source text. Outputs, execution state, attachments, and metadata must remain on the client.
 
 ## Private data
 

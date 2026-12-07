@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 
-import base64
+import contextlib
 import hashlib
 import http.client
+import io
 import json
 import tempfile
 import threading
@@ -25,8 +26,20 @@ def notebook_bytes(*cells):
     return json.dumps({"cells": list(cells), "metadata": {"discard": True}, "nbformat": 4, "nbformat_minor": 5}).encode()
 
 
-def encoded(raw):
-    return base64.b64encode(raw).decode()
+def manifest_item(name, raw):
+    notebook = json.loads(raw.decode("utf-8-sig"))
+    return {
+        "notebook_name": name,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "cells": [
+            {
+                "id": cell.get("id", ""),
+                "cell_type": cell.get("cell_type", ""),
+                "source": cell.get("source", ""),
+            }
+            for cell in notebook["cells"]
+        ],
+    }
 
 
 class RoomFixture:
@@ -50,16 +63,16 @@ class RoomFixture:
         self.room = self.store.create_room("Algorithms")
         self.note_id = str(uuid.uuid4())
         self.store.setup_room(self.room["id"], {
-            "base": {"notebook_name": "base.ipynb", "content_base64": encoded(self.base)},
+            "base": manifest_item("base.ipynb", self.base),
             "students": [
                 {
-                    "student_name": "Alice", "notebook_name": "alice.ipynb", "content_base64": encoded(self.student_a),
+                    "student_name": "Alice", **manifest_item("alice.ipynb", self.student_a),
                     "notes": [{
                         "runtime_note_id": self.note_id, "header": "Initial", "comment": "Check",
                         "anchors": [{"target": "cell", "cell_id": "student-code"}],
                     }],
                 },
-                {"student_name": "Bob", "notebook_name": "bob.ipynb", "content_base64": encoded(self.student_b)},
+                {"student_name": "Bob", **manifest_item("bob.ipynb", self.student_b)},
             ],
             "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
         }, "Owner")
@@ -112,14 +125,38 @@ class RoomStoreTests(unittest.TestCase):
         cells = normalized_cells({"cells": [{"cell_type": "code", "source": "print('🙂')"}]}, "notebook")
         self.assertRegex(cells[0]["id"], r"^[0-9a-f]{8}$")
 
+    def test_complete_notebook_payloads_are_rejected(self):
+        room = self.fx.store.create_room("Reject full notebooks")
+        base = manifest_item("base.ipynb", self.fx.base)
+        base["content_base64"] = "forbidden"
+        with self.assertRaises(ApiError) as caught:
+            self.fx.store.setup_room(room["id"], {
+                "base": base,
+                "students": [{"student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a)}],
+                "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
+            }, "Owner")
+        self.assertEqual(caught.exception.status, 400)
+        self.assertIn("forbidden", str(caught.exception))
+
+        base = manifest_item("base.ipynb", self.fx.base)
+        base["metadata"] = {"must": "remain local"}
+        with self.assertRaises(ApiError) as caught:
+            self.fx.store.setup_room(room["id"], {
+                "base": base,
+                "students": [{"student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a)}],
+                "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
+            }, "Owner")
+        self.assertEqual(caught.exception.status, 400)
+        self.assertIn("unsupported notebook data", str(caught.exception))
+
     def test_manifest_is_immutable_after_finalization(self):
         with self.assertRaises(ApiError) as caught:
             self.fx.store.setup_room(self.fx.room["id"], {}, "Owner")
         self.assertEqual(caught.exception.status, 400)  # malformed data is rejected before touching storage
         manifest = self.fx.store.admin_manifest(self.fx.room["id"])
         payload = {
-            "base": {"notebook_name": "base.ipynb", "content_base64": encoded(self.fx.base)},
-            "students": [{"student_name": "Alice", "notebook_name": "alice.ipynb", "content_base64": encoded(self.fx.student_a)}],
+            "base": manifest_item("base.ipynb", self.fx.base),
+            "students": [{"student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a)}],
             "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
         }
         with self.assertRaises(ApiError) as caught:
@@ -145,8 +182,8 @@ class RoomStoreTests(unittest.TestCase):
             raw = notebook_bytes({"id": "one", "cell_type": "code", "source": "1"})
             room = store.create_room("Duplicates")
             store.setup_room(room["id"], {
-                "base": {"notebook_name": "base.ipynb", "content_base64": encoded(raw)},
-                "students": [{"student_name": "Same", "notebook_name": "same.ipynb", "content_base64": encoded(raw)}],
+                "base": manifest_item("base.ipynb", raw),
+                "students": [{"student_name": "Same", **manifest_item("same.ipynb", raw)}],
                 "tasks": [{"start_cell_id": "one", "points": 1}],
             }, "Owner")
             invitation = store.finalize_room(room["id"], "Owner")["invitation"]
@@ -239,9 +276,9 @@ class RoomStoreTests(unittest.TestCase):
             store = RoomStore(Path(temp.name) / "initial.sqlite3", "s" * 64)
             room = store.create_room("Initial grades")
             store.setup_room(room["id"], {
-                "base": {"notebook_name": "base.ipynb", "content_base64": encoded(self.fx.base)},
+                "base": manifest_item("base.ipynb", self.fx.base),
                 "students": [{
-                    "student_name": "Alice", "notebook_name": "alice.ipynb", "content_base64": encoded(self.fx.student_a),
+                    "student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a),
                     "task_grades": [{"task_id": "task-cell-task-one", "grade": 8, "comment": "Imported"}],
                 }],
                 "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
@@ -342,6 +379,16 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 308)
         self.assertEqual(headers["Location"], "/rooms/?source=test")
         self.assertIsNone(result)
+
+    def test_invitation_query_is_redacted_from_request_log(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            status, _, _ = self.request(
+                "GET", "/api/v1/not-found?name=Grader&invitation=temporary-secret"
+            )
+        self.assertEqual(status, 404)
+        self.assertNotIn("temporary-secret", output.getvalue())
+        self.assertIn("invitation=[redacted]", output.getvalue())
 
     def test_browser_cookie_is_secure_and_token_is_not_in_json(self):
         status, headers, result = self.request("POST", f'/api/v1/rooms/{self.fx.room["id"]}/access', self.access_body("browser"), {

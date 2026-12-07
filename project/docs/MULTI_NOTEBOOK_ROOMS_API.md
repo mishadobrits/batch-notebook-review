@@ -2,6 +2,16 @@
 
 Rooms add persistent, concurrent grading to the standalone Batch Notebook Review interface. The standalone page continues to use browser storage and does not call this API.
 
+## Browser invitation links
+
+A room page can prefill the grader display name and invitation from a URL fragment:
+
+```text
+https://host.example/rooms/{room_id}#name=Grader+Name&invitation={room_invitation}
+```
+
+URL-encode both values. The same `name` and `invitation` parameters are accepted in the query string for compatibility, but the fragment form is preferred because fragments are not sent in HTTP requests. After the page captures an invitation, it stores it for that browser tab and removes it from the visible address. The grader must still select the exact complete set of room notebooks before access is granted.
+
 ## Agent access
 
 An agent must already possess the exact base and student notebook files and the room invitation. It computes a lowercase SHA-256 digest from the exact bytes of every file, preserving duplicate digest counts, then requests access:
@@ -45,3 +55,27 @@ Creation requires `If-None-Match: *`. Updates and deletes require `If-Match: "{v
 Room-administrator endpoints use the one-time room administrator credential. Deployment-administrator endpoints use the deployment-wide credential. Only these private endpoints expose student names, notebook names, exact hashes, or stored code and Markdown source.
 
 The public creation endpoint has a fixed request-size boundary and JSON validation. Rooms do not expire and the server applies no creation throttle or per-user storage quota.
+
+## Room manifest setup
+
+`PUT /api/v1/rooms/{room_id}/admin/manifest` accepts compact notebook descriptors. Compute `sha256` from the exact raw local file bytes, but send only normalized cell IDs, cell types, and source strings:
+
+```json
+{
+  "actor": "Owner",
+  "base": {
+    "notebook_name": "base.ipynb",
+    "sha256": "...",
+    "cells": [{"id": "task-1", "cell_type": "markdown", "source": "# 1. Task"}]
+  },
+  "students": [{
+    "student_name": "Alice",
+    "notebook_name": "alice.ipynb",
+    "sha256": "...",
+    "cells": [{"id": "answer-1", "cell_type": "code", "source": "answer = 1"}]
+  }],
+  "tasks": [{"start_cell_id": "task-1", "end_cell_id": "task-1", "points": 5}]
+}
+```
+
+Do not send Base64 notebook content, outputs, execution counts, attachments, or notebook/cell metadata. The API rejects complete-notebook fields rather than silently accepting or discarding them.

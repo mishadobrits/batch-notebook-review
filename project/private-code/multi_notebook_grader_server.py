@@ -26,7 +26,7 @@ from typing import Any, Iterator
 from urllib.parse import unquote, urlparse
 
 
-MAX_REQUEST_BYTES = 128 * 1024 * 1024
+MAX_REQUEST_BYTES = 8 * 1024 * 1024
 SESSION_COOKIE = "multi_notebook_room_session"
 HASH_MISMATCH_MESSAGE = "The current set of hashes is incorrect."
 ROOM_NAME_RE = re.compile(r"\s+")
@@ -139,21 +139,35 @@ def normalized_cells(notebook: Any, label: str) -> list[dict[str, Any]]:
     return result
 
 
-def parse_notebook_upload(item: Any, label: str) -> tuple[bytes, dict[str, Any], list[dict[str, Any]]]:
+def parse_notebook_manifest(
+    item: Any, label: str, *, allowed_extra: set[str] | None = None
+) -> tuple[str, list[dict[str, Any]]]:
     if not isinstance(item, dict):
         raise ApiError(HTTPStatus.BAD_REQUEST, f"{label} must be an object")
-    encoded = item.get("content_base64")
-    if not isinstance(encoded, str):
-        raise ApiError(HTTPStatus.BAD_REQUEST, f"{label}.content_base64 must be a string")
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except (ValueError, TypeError) as error:
-        raise ApiError(HTTPStatus.BAD_REQUEST, f"{label} is not valid base64") from error
-    try:
-        notebook = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ApiError(HTTPStatus.BAD_REQUEST, f"{label} is not valid UTF-8 notebook JSON") from error
-    return raw, notebook, normalized_cells(notebook, label)
+    if "content_base64" in item:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"{label}.content_base64 is forbidden; send sha256 and source cells only")
+    unsupported_item = set(item) - {"notebook_name", "sha256", "cells"} - (allowed_extra or set())
+    if unsupported_item:
+        raise ApiError(
+            HTTPStatus.BAD_REQUEST,
+            f"{label} contains unsupported notebook data: {', '.join(sorted(unsupported_item))}",
+        )
+    digest = item.get("sha256")
+    if not isinstance(digest, str) or not HEX_SHA256_RE.fullmatch(digest):
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"{label}.sha256 must be a lowercase SHA-256 digest")
+    cells = item.get("cells")
+    if not isinstance(cells, list):
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"{label}.cells must be an array")
+    for index, cell in enumerate(cells):
+        if not isinstance(cell, dict):
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"{label}.cells[{index}] must be an object")
+        unsupported = set(cell) - {"id", "cell_type", "source"}
+        if unsupported:
+            raise ApiError(
+                HTTPStatus.BAD_REQUEST,
+                f"{label}.cells[{index}] contains unsupported notebook data: {', '.join(sorted(unsupported))}",
+            )
+    return digest, normalized_cells({"cells": cells}, label)
 
 
 def task_title(cell: dict[str, Any], index: int) -> tuple[str, str]:
@@ -324,18 +338,22 @@ class RoomStore:
     def setup_room(self, room_id: str, value: Any, actor: str) -> dict[str, Any]:
         if not isinstance(value, dict):
             raise ApiError(HTTPStatus.BAD_REQUEST, "Manifest must be an object")
-        raw_base, _base_notebook, base_cells = parse_notebook_upload(value.get("base"), "base")
+        base_digest, base_cells = parse_notebook_manifest(value.get("base"), "base")
         base_name = required_text(value.get("base", {}).get("notebook_name"), "base.notebook_name")
         raw_students = value.get("students")
         if not isinstance(raw_students, list) or not raw_students:
             raise ApiError(HTTPStatus.BAD_REQUEST, "students must be a non-empty array")
         parsed_students = []
         for index, item in enumerate(raw_students):
-            raw, _notebook, cells = parse_notebook_upload(item, f"students[{index}]")
+            digest, cells = parse_notebook_manifest(
+                item,
+                f"students[{index}]",
+                allowed_extra={"student_name", "notes", "task_grades", "notebook_grade"},
+            )
             parsed_students.append({
                 "student_name": required_text(item.get("student_name"), f"students[{index}].student_name"),
                 "notebook_name": required_text(item.get("notebook_name"), f"students[{index}].notebook_name"),
-                "raw": raw,
+                "sha256": digest,
                 "cells": cells,
                 "notes": item.get("notes", []),
                 "task_grades": item.get("task_grades", []),
@@ -354,7 +372,7 @@ class RoomStore:
             base_id = new_identifier()
             db.execute(
                 "INSERT INTO notebooks(id,room_id,role,notebook_name,sha256,position) VALUES(?,?,?,?,?,?)",
-                (base_id, room_id, "base", base_name, hashlib.sha256(raw_base).hexdigest(), 0),
+                (base_id, room_id, "base", base_name, base_digest, 0),
             )
             self._insert_cells(db, base_id, base_cells)
             handles = []
@@ -366,7 +384,7 @@ class RoomStore:
                     "INSERT INTO notebooks(id,room_id,role,submission_handle,student_name,notebook_name,sha256,position) VALUES(?,?,?,?,?,?,?,?)",
                     (
                         notebook_id, room_id, "student", handle, item["student_name"], item["notebook_name"],
-                        hashlib.sha256(item["raw"]).hexdigest(), index + 1,
+                        item["sha256"], index + 1,
                     ),
                 )
                 self._insert_cells(db, notebook_id, item["cells"])
@@ -1296,6 +1314,7 @@ def make_handler(
         def log_message(self, format: str, *args: Any) -> None:
             message = format % args
             message = re.sub(r"(?i)(authorization:\s*bearer\s+)[^\s\"]+", r"\1[redacted]", message)
+            message = re.sub(r"(?i)([?&]invitation=)[^&#\s\"]*", r"\1[redacted]", message)
             print(f"{self.address_string()} - {message}")
 
     return Handler
