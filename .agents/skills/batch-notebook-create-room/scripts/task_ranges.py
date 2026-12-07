@@ -123,6 +123,47 @@ def validate_tasks(cells: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> 
     return clean
 
 
+def task_notes(cells: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert validated task ranges into readonly cell-range preview notes."""
+    clean = validate_tasks(cells, tasks)
+    by_id = {cell["id"]: cell for cell in cells}
+    colors = ("#3584e4", "#9141ac", "#26a269", "#c64600", "#a51d2d", "#1c71d8")
+    result = []
+    for index, task in enumerate(clean, 1):
+        start = by_id[task["start_cell_id"]]
+        end = by_id[task["end_cell_id"]]
+        heading = str(start.get("first_line", "")).lstrip("# ").strip()
+        title = f"Task range {index}"
+        if heading:
+            title += f": {heading}"
+        result.append({
+            "runtime_note_id": f"task-range-preview-{index}",
+            "color": colors[(index - 1) % len(colors)],
+            "opacity": 0.65,
+            "header": title,
+            "comment": (
+                f"Proposed maximum: {task['points']} points. "
+                f"Inclusive notebook cells {start['index'] + 1}–{end['index'] + 1}."
+            ),
+            "anchors": [{
+                "target": "cell_range",
+                "start_cell_id": task["start_cell_id"],
+                "end_cell_id": task["end_cell_id"],
+            }],
+        })
+    return result
+
+
+def write_notes(path_value: str, notes: list[dict[str, Any]]) -> Path:
+    path = Path(path_value).expanduser().resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.write_text(json.dumps(notes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as error:
+        raise TaskRangeError(f"Could not write task-range notes: {path}") from error
+    return path
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     commands = result.add_subparsers(dest="command", required=True)
@@ -131,6 +172,10 @@ def parser() -> argparse.ArgumentParser:
     validate = commands.add_parser("validate", help="validate task ranges against a base notebook")
     validate.add_argument("--base", required=True)
     validate.add_argument("--tasks", required=True)
+    notes = commands.add_parser("notes", help="convert task ranges to readonly cell-range notes")
+    notes.add_argument("--base", required=True)
+    notes.add_argument("--tasks", required=True)
+    notes.add_argument("--output", required=True)
     return result
 
 
@@ -139,6 +184,9 @@ def run(arguments: argparse.Namespace) -> dict[str, Any] | list[dict[str, Any]]:
     if arguments.command == "inspect":
         return cells
     tasks = validate_tasks(cells, load_tasks(arguments.tasks))
+    if arguments.command == "notes":
+        output = write_notes(arguments.output, task_notes(cells, tasks))
+        return {"written": str(output), "note_count": len(tasks)}
     return {"valid": True, "task_count": len(tasks), "total_points": sum(item["points"] for item in tasks)}
 
 
@@ -153,4 +201,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

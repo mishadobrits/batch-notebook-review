@@ -25,6 +25,7 @@ for scripts in (CREATE_SCRIPTS, JOIN_SCRIPTS, CONTROL_SCRIPTS, Path(__file__).pa
 
 import create_room  # noqa: E402
 import join_room  # noqa: E402
+import render_task_ranges  # noqa: E402
 import room_control  # noqa: E402
 import task_ranges  # noqa: E402
 from multi_notebook_grader_server import RoomStore, make_handler  # noqa: E402
@@ -77,6 +78,24 @@ class TaskRangeTests(unittest.TestCase):
         for tasks in invalid:
             with self.subTest(tasks=tasks), self.assertRaises(task_ranges.TaskRangeError):
                 task_ranges.validate_tasks(cells, tasks)
+
+    def test_task_ranges_convert_to_readonly_cell_range_notes(self):
+        cells = task_ranges.normalized_cells(notebook([
+            cell("task-1", "# 1. First task"),
+            cell("answer-1", "answer = None", "code"),
+            cell("task-2", "# 2. Second task"),
+        ]))
+        notes = task_ranges.task_notes(cells, [
+            {"start_cell_id": "task-1", "end_cell_id": "answer-1", "points": 3},
+            {"start_cell_id": "task-2", "end_cell_id": "task-2", "points": 1},
+        ])
+        self.assertEqual(len(notes), 2)
+        self.assertEqual(notes[0]["header"], "Task range 1: 1. First task")
+        self.assertIn("3 points", notes[0]["comment"])
+        self.assertEqual(notes[0]["anchors"], [{
+            "target": "cell_range", "start_cell_id": "task-1", "end_cell_id": "answer-1",
+        }])
+        self.assertEqual(notes[1]["runtime_note_id"], "task-range-preview-2")
 
 
 class SkillIntegrationTests(unittest.TestCase):
@@ -172,6 +191,23 @@ class SkillIntegrationTests(unittest.TestCase):
         browser_source = (REPOSITORY / "project/docs/multi-notebook-rooms.js").read_text(encoding="utf-8")
         self.assertNotIn("content_base64", browser_source)
         self.assertIn("base: notebookManifest(baseRecord)", browser_source)
+
+    def test_task_range_notes_render_to_readonly_html(self):
+        if not shutil.which("node"):
+            self.skipTest("Node.js is required for the task-range preview renderer")
+        notes_path = self.root / "task_ranges.preview.notes.json"
+        cells = task_ranges.normalized_cells(task_ranges.load_notebook(str(self.base)))
+        notes = task_ranges.task_notes(cells, task_ranges.load_tasks(str(self.tasks)))
+        task_ranges.write_notes(str(notes_path), notes)
+        output = self.root / "task_ranges.preview.html"
+        result = render_task_ranges.run(argparse.Namespace(
+            base=str(self.base), notes=str(notes_path), output=str(output), renderer="",
+        ))
+        self.assertTrue(result["readonly_notes"])
+        rendered = output.read_text(encoding="utf-8")
+        self.assertIn("Verify task ranges", rendered)
+        self.assertIn("Task range 1", rendered)
+        self.assertIn('"allowNotes":false', rendered)
 
     def test_create_join_and_all_control_operations(self):
         created = self.create()
@@ -316,6 +352,10 @@ class SkillIntegrationTests(unittest.TestCase):
         self.assertIn("--open-mode prefilled", create_skill)
         self.assertIn("--open-mode instructions", create_skill)
         self.assertIn("Do not infer this preference", create_skill)
+        self.assertIn("use that exact file instead of generating another one", create_skill)
+        self.assertIn("Attach `task_ranges.preview.html` to the chat", create_skill)
+        self.assertIn("Do not create the room until the user explicitly approves", create_skill)
+        self.assertTrue((CREATE_SCRIPTS / "render_task_ranges.py").is_file())
         self.assertTrue((CREATE_SCRIPTS / "open_room.mjs").is_file())
         self.assertIn("fresh visible maximized browser window", join_skill)
         self.assertIn("explicitly said not to open", join_skill)
