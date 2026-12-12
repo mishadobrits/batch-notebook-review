@@ -181,20 +181,6 @@
     return notebook;
   }
 
-  function notebookManifest(record) {
-    return {
-      notebook_name: record.file.name,
-      sha256: record.sha256,
-      cells: record.notebook.cells.map(function (cell) {
-        return {
-          id: String(cell && cell.id || ""),
-          cell_type: String(cell && cell.cell_type || ""),
-          source: Array.isArray(cell && cell.source) ? cell.source.join("") : String(cell && cell.source || ""),
-        };
-      }),
-    };
-  }
-
   function canonical(value) {
     if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
     if (value && typeof value === "object") {
@@ -203,6 +189,24 @@
       }).join(",") + "}";
     }
     return JSON.stringify(value);
+  }
+
+  function notebookManifest(record) {
+    var notebook = record && record.notebook;
+    if (!notebook || !Array.isArray(notebook.cells)) throw new Error("The notebook manifest is not loaded.");
+    return {
+      notebook_name: record.file.name,
+      sha256: record.sha256,
+      cells: notebook.cells.filter(function (cell) {
+        return cell && (cell.cell_type === "code" || cell.cell_type === "markdown");
+      }).map(function (cell) {
+        return {
+          id: String(cell.id),
+          cell_type: cell.cell_type,
+          source: Array.isArray(cell.source) ? cell.source.join("") : String(cell.source || ""),
+        };
+      }),
+    };
   }
 
   function RoomAdapter(id) {
@@ -217,6 +221,7 @@
     this.busy = 0;
     this.deferred = false;
     this.adminSetup = false;
+    this.viewpointKey = null;
   }
 
   RoomAdapter.prototype.studentName = adapterStudentName;
@@ -235,16 +240,22 @@
   };
 
   RoomAdapter.prototype.apply = function (workspace, force) {
+    var self = this;
     this.workspace = workspace;
     var result = Grader.applyRoomWorkspace(workspace, force);
     this.deferred = !!(result && result.deferred);
     if (result && result.deferred) {
       this.warn("Another grader changed a note while this note editor is open. Close it, then reload the server version or save your edit to resolve the conflict.");
     }
-  };
-  RoomAdapter.prototype.applyViewpoint = function (viewpoint) {
-    if (window.MultiNotebookGrader && window.MultiNotebookGrader.moveToRoomViewpoint) {
-      window.MultiNotebookGrader.moveToRoomViewpoint(viewpoint).catch(function (error) { this.warn(error.message); }.bind(this));
+    var viewpoint = workspace && workspace.viewpoint;
+    var viewpointKey = viewpoint ? canonical(viewpoint) : null;
+    if (viewpointKey !== this.viewpointKey) {
+      this.viewpointKey = viewpointKey;
+      if (viewpoint && typeof Grader.openRoomViewpoint === "function") {
+        Grader.openRoomViewpoint(viewpoint).catch(function (error) {
+          self.warn("The shared grader viewpoint could not be opened: " + error.message);
+        });
+      }
     }
   };
 
@@ -460,14 +471,30 @@
     var selected = Grader.selectedFiles();
     if (!selected.base || !selected.students.length) throw new Error("Choose one base notebook and at least one student notebook.");
     var files = [selected.base].concat(selected.students);
-    var records = await Promise.all(files.map(async function (file) {
+    // The setup page must retain every byte for the admin manifest.  A
+    // finalized-room browser only needs hashes for access verification and
+    // the base notebook immediately; student notebooks are intentionally left
+    // as File objects so the grader can parse one column at a time.  Reading
+    // and JSON-parsing all large submissions in Promise.all used to duplicate
+    // tens of megabytes per notebook and could kill Chromium's renderer.
+    var retainContent = !!adapter.adminSetup;
+    var records = [];
+    for (var index = 0; index < files.length; index += 1) {
+      var file = files[index];
       var bytes = await rawBytes(file);
-      var notebook = ensureCellIds(JSON.parse(new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/, "")));
-      return {
-        clientId: crypto.randomUUID(), file: file, bytes: bytes, notebook: notebook,
+      var record = {
+        clientId: crypto.randomUUID(), file: file,
+        notebook: null,
         sha256: await sha256(bytes),
       };
-    }));
+      if (retainContent || index === 0) {
+        record.notebook = ensureCellIds(JSON.parse(new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/, "")));
+      }
+      records.push(record);
+      // Do not keep a second raw ArrayBuffer alive in the finalized-room
+      // path. The File remains available for lazy parsing by the grader.
+      bytes = null;
+    }
     return { selected: selected, records: records };
   }
 
@@ -550,14 +577,14 @@
           var matchesStudent = function (grade) {
             return grade && (grade.student === record.file.name || grade.student === studentName);
           };
-          return Object.assign(notebookManifest(record), {
+          return {
             student_name: studentName, notebook_name: record.file.name,
-            notes: notes[index],
+            ...notebookManifest(record), notes: notes[index],
             task_grades: taskGradeRecords.filter(matchesStudent).map(function (grade) {
               return Object.assign({}, grade, { task_id: grade.task_id || grade.taskId });
             }),
             notebook_grade: notebookGradeRecords.find(matchesStudent) || null,
-          });
+          };
         }),
         tasks: tasks,
       }),

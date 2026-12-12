@@ -38,6 +38,14 @@ python3 project/private-code/multi_notebook_grader_server.py \
 
 Open <http://127.0.0.1:4174/rooms/>. Local mode generates a temporary session-signing secret and does not enable deployment-wide administration. Room-administrator credentials still work.
 
+For a complete grading scenario, use the `batch-notebook-create-room` skill. It
+asks for the base notebook and every student notebook, asks whether to use an
+existing VPS URL or start the local server, generates `task_ranges.json` from
+the base notebook when needed, and opens the interactive task-range review
+before creating the room. The review renders Markdown, LaTeX, and native
+cell-range anchors; the room is not created until the user presses **Confirm
+task ranges**.
+
 Run the server tests with:
 
 ```bash
@@ -71,7 +79,7 @@ The public room-creation endpoint intentionally has no built-in throttling, quot
 
 The directly invokable skills under `.agents/skills/` can be copied into an agent product's supported skill location:
 
-- `batch-notebook-create-room` creates and opens a room and includes the interface-independent task-range format;
+- `batch-notebook-create-room` prepares a full scenario, generates and interactively verifies task ranges, and opens a room;
 - `batch-notebook-join-room` verifies and opens an existing room;
 - `batch-notebook-control-room` reads and changes notes and grades through restricted room access.
 

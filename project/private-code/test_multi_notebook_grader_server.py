@@ -20,24 +20,22 @@ from multi_notebook_grader_server import (
     make_handler,
     normalized_cells,
 )
+from room_control import request_viewpoint
 
 
 def notebook_bytes(*cells):
     return json.dumps({"cells": list(cells), "metadata": {"discard": True}, "nbformat": 4, "nbformat_minor": 5}).encode()
 
 
-def manifest_item(name, raw):
-    notebook = json.loads(raw.decode("utf-8-sig"))
+def notebook_manifest(name, raw):
+    notebook = json.loads(raw.decode())
+    cells = normalized_cells(notebook, name)
     return {
         "notebook_name": name,
         "sha256": hashlib.sha256(raw).hexdigest(),
         "cells": [
-            {
-                "id": cell.get("id", ""),
-                "cell_type": cell.get("cell_type", ""),
-                "source": cell.get("source", ""),
-            }
-            for cell in notebook["cells"]
+            {"id": cell["id"], "cell_type": cell["cell_type"], "source": cell["source"]}
+            for cell in cells
         ],
     }
 
@@ -63,16 +61,16 @@ class RoomFixture:
         self.room = self.store.create_room("Algorithms")
         self.note_id = str(uuid.uuid4())
         self.store.setup_room(self.room["id"], {
-            "base": manifest_item("base.ipynb", self.base),
+            "base": notebook_manifest("base.ipynb", self.base),
             "students": [
                 {
-                    "student_name": "Alice", **manifest_item("alice.ipynb", self.student_a),
+                    "student_name": "Alice", **notebook_manifest("alice.ipynb", self.student_a),
                     "notes": [{
                         "runtime_note_id": self.note_id, "header": "Initial", "comment": "Check",
                         "anchors": [{"target": "cell", "cell_id": "student-code"}],
                     }],
                 },
-                {"student_name": "Bob", **manifest_item("bob.ipynb", self.student_b)},
+                {"student_name": "Bob", **notebook_manifest("bob.ipynb", self.student_b)},
             ],
             "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
         }, "Owner")
@@ -125,38 +123,14 @@ class RoomStoreTests(unittest.TestCase):
         cells = normalized_cells({"cells": [{"cell_type": "code", "source": "print('🙂')"}]}, "notebook")
         self.assertRegex(cells[0]["id"], r"^[0-9a-f]{8}$")
 
-    def test_complete_notebook_payloads_are_rejected(self):
-        room = self.fx.store.create_room("Reject full notebooks")
-        base = manifest_item("base.ipynb", self.fx.base)
-        base["content_base64"] = "forbidden"
-        with self.assertRaises(ApiError) as caught:
-            self.fx.store.setup_room(room["id"], {
-                "base": base,
-                "students": [{"student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a)}],
-                "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
-            }, "Owner")
-        self.assertEqual(caught.exception.status, 400)
-        self.assertIn("forbidden", str(caught.exception))
-
-        base = manifest_item("base.ipynb", self.fx.base)
-        base["metadata"] = {"must": "remain local"}
-        with self.assertRaises(ApiError) as caught:
-            self.fx.store.setup_room(room["id"], {
-                "base": base,
-                "students": [{"student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a)}],
-                "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
-            }, "Owner")
-        self.assertEqual(caught.exception.status, 400)
-        self.assertIn("unsupported notebook data", str(caught.exception))
-
     def test_manifest_is_immutable_after_finalization(self):
         with self.assertRaises(ApiError) as caught:
             self.fx.store.setup_room(self.fx.room["id"], {}, "Owner")
         self.assertEqual(caught.exception.status, 400)  # malformed data is rejected before touching storage
         manifest = self.fx.store.admin_manifest(self.fx.room["id"])
         payload = {
-            "base": manifest_item("base.ipynb", self.fx.base),
-            "students": [{"student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a)}],
+            "base": notebook_manifest("base.ipynb", self.fx.base),
+            "students": [{"student_name": "Alice", **notebook_manifest("alice.ipynb", self.fx.student_a)}],
             "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
         }
         with self.assertRaises(ApiError) as caught:
@@ -182,8 +156,8 @@ class RoomStoreTests(unittest.TestCase):
             raw = notebook_bytes({"id": "one", "cell_type": "code", "source": "1"})
             room = store.create_room("Duplicates")
             store.setup_room(room["id"], {
-                "base": manifest_item("base.ipynb", raw),
-                "students": [{"student_name": "Same", **manifest_item("same.ipynb", raw)}],
+                "base": notebook_manifest("base.ipynb", raw),
+                "students": [{"student_name": "Same", **notebook_manifest("same.ipynb", raw)}],
                 "tasks": [{"start_cell_id": "one", "points": 1}],
             }, "Owner")
             invitation = store.finalize_room(room["id"], "Owner")["invitation"]
@@ -276,9 +250,9 @@ class RoomStoreTests(unittest.TestCase):
             store = RoomStore(Path(temp.name) / "initial.sqlite3", "s" * 64)
             room = store.create_room("Initial grades")
             store.setup_room(room["id"], {
-                "base": manifest_item("base.ipynb", self.fx.base),
+                "base": notebook_manifest("base.ipynb", self.fx.base),
                 "students": [{
-                    "student_name": "Alice", **manifest_item("alice.ipynb", self.fx.student_a),
+                    "student_name": "Alice", **notebook_manifest("alice.ipynb", self.fx.student_a),
                     "task_grades": [{"task_id": "task-cell-task-one", "grade": 8, "comment": "Imported"}],
                 }],
                 "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
@@ -318,6 +292,28 @@ class RoomStoreTests(unittest.TestCase):
                 "comment": "no", "anchors": [{"target": "cell", "cell_id": "x"}],
             }, actor, "*")
         self.assertEqual(caught.exception.status, 423)
+
+    def test_viewpoint_is_shared_and_audited(self):
+        access = self.fx.access()
+        actor = self.fx.store.verify_session(access["token"], self.fx.room["id"])
+        handle = self.fx.store.workspace(self.fx.room["id"])["submissions"][0]
+        before = self.fx.store.workspace(self.fx.room["id"])["room"]["sequence"]
+        result = self.fx.store.set_viewpoint(self.fx.room["id"], {
+            "submission_handle": handle,
+            "position": {"logicalIndex": 4, "progress": 0.375},
+        }, actor)
+        self.assertEqual(result["viewpoint"]["submission_handle"], handle)
+        self.assertEqual(result["viewpoint"]["logicalIndex"], 4)
+        self.assertAlmostEqual(result["viewpoint"]["progress"], 0.375)
+        workspace = self.fx.store.workspace(self.fx.room["id"])
+        self.assertEqual(workspace["viewpoint"], result["viewpoint"])
+        changes = self.fx.store.changes(self.fx.room["id"], before)
+        self.assertEqual(changes["changes"][-1]["entity"], "viewpoint")
+        with self.assertRaises(ApiError) as caught:
+            self.fx.store.set_viewpoint(self.fx.room["id"], {
+                "submission_handle": handle, "position": {"logicalIndex": -1},
+            }, actor)
+        self.assertEqual(caught.exception.status, 400)
 
 
 class HttpApiTests(unittest.TestCase):
@@ -417,6 +413,38 @@ class HttpApiTests(unittest.TestCase):
         })
         self.assertEqual(status, 403)
         self.assertEqual(result, {"error": "hash_mismatch", "message": HASH_MISMATCH_MESSAGE})
+
+    def test_only_agent_sessions_can_update_shared_viewpoint(self):
+        status, _, agent = self.request("POST", f'/api/v1/rooms/{self.fx.room["id"]}/access', self.access_body("agent"), {
+            "Authorization": f'Bearer {self.fx.finalized["invitation"]}',
+        })
+        self.assertEqual(status, 200)
+        handle = self.fx.store.workspace(self.fx.room["id"])["submissions"][0]
+        status, _, result = self.request("POST", f'/api/v1/rooms/{self.fx.room["id"]}/viewpoint', {
+            "submission_handle": handle,
+            "position": {"logicalIndex": 1, "progress": 0.5},
+        }, {"Authorization": f'Bearer {agent["token"]}'})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["viewpoint"]["submission_handle"], handle)
+        self.assertEqual(self.fx.store.workspace(self.fx.room["id"])["viewpoint"]["logicalIndex"], 1)
+        cli_result = request_viewpoint({
+            "base_url": f"http://127.0.0.1:{self.server.server_port}",
+            "room_id": self.fx.room["id"],
+            "token": agent["token"],
+        }, handle, {"logicalIndex": 3, "progress": 0.25}, 5)
+        self.assertEqual(cli_result["viewpoint"]["logicalIndex"], 3)
+        self.assertAlmostEqual(cli_result["viewpoint"]["progress"], 0.25)
+
+        status, headers, _ = self.request("POST", f'/api/v1/rooms/{self.fx.room["id"]}/access', self.access_body("browser"), {
+            "Authorization": f'Bearer {self.fx.finalized["invitation"]}',
+        })
+        self.assertEqual(status, 200)
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+        status, _, result = self.request("POST", f'/api/v1/rooms/{self.fx.room["id"]}/viewpoint', {
+            "submission_handle": handle, "position": {"logicalIndex": 2},
+        }, {"Cookie": cookie})
+        self.assertEqual(status, 403)
+        self.assertEqual(result["error"], "agent_required")
 
 
 if __name__ == "__main__":

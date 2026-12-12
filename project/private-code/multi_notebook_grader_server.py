@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve persistent, privacy-scoped rooms for Batch Notebook Review."""
+"""Serve persistent, privacy-scoped rooms for the multi-notebook grader."""
 
 from __future__ import annotations
 
@@ -270,10 +270,12 @@ class RoomStore:
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY(room_id, submission_handle)
                 );
-                CREATE TABLE IF NOT EXISTS room_viewpoints (
+                CREATE TABLE IF NOT EXISTS viewpoints (
                     room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
                     submission_handle TEXT NOT NULL,
-                    position TEXT NOT NULL,
+                    logical_index INTEGER NOT NULL,
+                    progress REAL NOT NULL,
+                    cell_id TEXT,
                     updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS events (
@@ -373,6 +375,7 @@ class RoomStore:
             db.execute("DELETE FROM notes WHERE room_id = ?", (room_id,))
             db.execute("DELETE FROM task_grades WHERE room_id = ?", (room_id,))
             db.execute("DELETE FROM notebook_grades WHERE room_id = ?", (room_id,))
+            db.execute("DELETE FROM viewpoints WHERE room_id = ?", (room_id,))
             db.execute("DELETE FROM notebooks WHERE room_id = ?", (room_id,))
             db.execute("DELETE FROM tasks WHERE room_id = ?", (room_id,))
             base_id = new_identifier()
@@ -661,34 +664,15 @@ class RoomStore:
             notebook_grades = [self._grade_resource(row, "notebook") for row in db.execute(
                 "SELECT * FROM notebook_grades WHERE room_id=? ORDER BY submission_handle", (room_id,)
             )]
-            viewpoint_row = db.execute("SELECT * FROM room_viewpoints WHERE room_id=?", (room_id,)).fetchone()
+            viewpoint_row = db.execute(
+                "SELECT * FROM viewpoints WHERE room_id=?", (room_id,)
+            ).fetchone()
             return {
                 "room": {"id": room_id, "status": room["status"], "sequence": room["sequence"]},
                 "tasks": tasks, "submissions": handles, "notes": notes,
                 "task_grades": task_grades, "notebook_grades": notebook_grades,
-                "viewpoint": ({"submission_handle": viewpoint_row["submission_handle"], "position": json.loads(viewpoint_row["position"]), "updated_at": viewpoint_row["updated_at"]} if viewpoint_row else None),
+                "viewpoint": self._viewpoint_resource(viewpoint_row) if viewpoint_row else None,
             }
-
-    def set_viewpoint(self, room_id: str, handle: str, position: Any, actor: dict[str, Any]) -> dict[str, Any]:
-        if not isinstance(position, dict):
-            raise ApiError(HTTPStatus.BAD_REQUEST, "position must be an object")
-        if not any(key in position for key in ("logicalIndex", "logical_index", "progress", "cell_id")):
-            raise ApiError(HTTPStatus.BAD_REQUEST, "position must include logicalIndex, progress, or cell_id")
-        clean = dict(position)
-        if "logical_index" in clean and "logicalIndex" not in clean:
-            clean["logicalIndex"] = clean.pop("logical_index")
-        if "logicalIndex" in clean:
-            try: clean["logicalIndex"] = max(0, int(clean["logicalIndex"]))
-            except (TypeError, ValueError) as error: raise ApiError(HTTPStatus.BAD_REQUEST, "logicalIndex must be an integer") from error
-        if "progress" in clean:
-            try: clean["progress"] = max(0, min(1, float(clean["progress"])))
-            except (TypeError, ValueError) as error: raise ApiError(HTTPStatus.BAD_REQUEST, "progress must be a number") from error
-        with self.transaction() as db:
-            self._ensure_mutable_submission(db, room_id, handle)
-            timestamp = now_iso()
-            db.execute("INSERT INTO room_viewpoints(room_id,submission_handle,position,updated_at) VALUES(?,?,?,?) ON CONFLICT(room_id) DO UPDATE SET submission_handle=excluded.submission_handle,position=excluded.position,updated_at=excluded.updated_at", (room_id, handle, compact_json(clean), timestamp))
-            self._event(db, room_id, actor["actor"], actor["kind"], "viewpoint", "updated", handle, "viewpoint", None, {"submission_handle": handle, "position": clean, "updated_at": timestamp})
-        return {"submission_handle": handle, "position": clean, "updated_at": timestamp}
 
     @staticmethod
     def _public_task(row: sqlite3.Row) -> dict[str, Any]:
@@ -713,6 +697,57 @@ class RoomStore:
         if kind == "task":
             result["task_id"] = row["task_id"]
         return result
+
+    @staticmethod
+    def _viewpoint_resource(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "submission_handle": row["submission_handle"],
+            "logicalIndex": int(row["logical_index"]),
+            "progress": float(row["progress"]),
+            "cellId": row["cell_id"],
+            "updated_at": row["updated_at"],
+        }
+
+    @staticmethod
+    def _viewpoint_position(value: Any) -> tuple[int, float, str | None]:
+        if not isinstance(value, dict):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "position must be an object")
+        logical = value.get("logicalIndex", value.get("logical_index"))
+        if isinstance(logical, bool) or not isinstance(logical, int) or logical < 0:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "position.logicalIndex must be a non-negative integer")
+        progress = value.get("progress", 0)
+        if isinstance(progress, bool) or not isinstance(progress, (int, float)) or not 0 <= float(progress) <= 1:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "position.progress must be a number from 0 to 1")
+        cell_id = value.get("cellId", value.get("cell_id"))
+        if cell_id is not None:
+            cell_id = required_text(cell_id, "position.cellId", maximum=200)
+        return logical, float(progress), cell_id
+
+    def set_viewpoint(self, room_id: str, value: Any, actor: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "Viewpoint must be an object")
+        handle = required_text(value.get("submission_handle"), "submission_handle", maximum=500)
+        position = value.get("position", value)
+        logical_index, progress, cell_id = self._viewpoint_position(position)
+        with self.transaction() as db:
+            self._ensure_mutable_submission(db, room_id, handle)
+            row = db.execute("SELECT * FROM viewpoints WHERE room_id=?", (room_id,)).fetchone()
+            before = self._viewpoint_resource(row) if row else None
+            updated_at = now_iso()
+            db.execute(
+                "INSERT INTO viewpoints(room_id,submission_handle,logical_index,progress,cell_id,updated_at) "
+                "VALUES(?,?,?,?,?,?) ON CONFLICT(room_id) DO UPDATE SET "
+                "submission_handle=excluded.submission_handle,logical_index=excluded.logical_index,"
+                "progress=excluded.progress,cell_id=excluded.cell_id,updated_at=excluded.updated_at",
+                (room_id, handle, logical_index, progress, cell_id, updated_at),
+            )
+            saved = db.execute("SELECT * FROM viewpoints WHERE room_id=?", (room_id,)).fetchone()
+            after = self._viewpoint_resource(saved)
+            sequence = self._event(
+                db, room_id, actor["actor"], actor["kind"], "viewpoint", "updated", handle,
+                "viewpoint", before, after,
+            )
+        return {"viewpoint": after, "sequence": sequence}
 
     def changes(self, room_id: str, after: int) -> dict[str, Any]:
         with closing(self._connect()) as db:
@@ -1268,10 +1303,14 @@ def make_handler(
                 match = re.fullmatch(r"/api/v1/rooms/([0-9a-f-]{36})/viewpoint", path)
                 if match:
                     room_id = match.group(1)
-                    value = self._body()
-                    handle = required_text(value.get("submission_handle") if isinstance(value, dict) else None, "submission_handle")
-                    position = value.get("position") if isinstance(value, dict) else None
-                    self._json(HTTPStatus.OK, store.set_viewpoint(room_id, handle, position, self._actor(room_id)))
+                    actor = self._actor(room_id)
+                    if actor.get("kind") != "agent":
+                        raise ApiError(
+                            HTTPStatus.FORBIDDEN,
+                            "Only an agent room session may control the shared viewpoint",
+                            code="agent_required",
+                        )
+                    self._json(HTTPStatus.OK, store.set_viewpoint(room_id, self._body(), actor))
                     return
                 match = re.fullmatch(r"/api/v1/rooms/([0-9a-f-]{36})/admin/(archive|restore|rotate-invitation|rotate-admin-credential)", path)
                 if match:
@@ -1388,7 +1427,7 @@ def main() -> None:
         (args.host, args.port),
         make_handler(store, docs_root, deployment_admin_token=admin_token, secure_cookies=args.secure_cookies),
     )
-    print(f"Batch Notebook Review: http://{args.host}:{server.server_port}/rooms/")
+    print(f"Multi-notebook rooms: http://{args.host}:{server.server_port}/rooms/")
     print(f"Database: {store.database_path}")
     try:
         server.serve_forever()

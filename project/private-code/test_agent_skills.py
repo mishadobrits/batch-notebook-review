@@ -20,8 +20,10 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 CREATE_SCRIPTS = REPOSITORY / ".agents/skills/batch-notebook-create-room/scripts"
 JOIN_SCRIPTS = REPOSITORY / ".agents/skills/batch-notebook-join-room/scripts"
 CONTROL_SCRIPTS = REPOSITORY / ".agents/skills/batch-notebook-control-room/scripts"
-for scripts in (CREATE_SCRIPTS, JOIN_SCRIPTS, CONTROL_SCRIPTS, Path(__file__).parent):
-    sys.path.insert(0, str(scripts))
+# Keep the portable skill modules ahead of private test helpers.  The latter
+# contains server-only viewpoint utilities and must not shadow the canonical
+# control-room skill during these integration tests.
+sys.path[:0] = [str(scripts) for scripts in (CREATE_SCRIPTS, JOIN_SCRIPTS, CONTROL_SCRIPTS, Path(__file__).parent)]
 
 import create_room  # noqa: E402
 import join_room  # noqa: E402
@@ -90,8 +92,9 @@ class TaskRangeTests(unittest.TestCase):
             {"start_cell_id": "task-2", "end_cell_id": "task-2", "points": 1},
         ])
         self.assertEqual(len(notes), 2)
-        self.assertEqual(notes[0]["header"], "Task range 1: 1. First task")
-        self.assertIn("3 points", notes[0]["comment"])
+        self.assertEqual(notes[0]["header"], "3 points")
+        self.assertIn("Task range 1: 1. First task", notes[0]["comment"])
+        self.assertIn("Inclusive notebook cells 1–2", notes[0]["comment"])
         self.assertEqual(notes[0]["anchors"], [{
             "target": "cell_range", "start_cell_id": "task-1", "end_cell_id": "answer-1",
         }])
@@ -281,10 +284,10 @@ class SkillIntegrationTests(unittest.TestCase):
         result = room_control.run(self.control_args(
             created, "viewpoint", student=str(self.student_a), position='{"logicalIndex": 12, "progress": 0.25}'
         ))
-        self.assertEqual(result["position"]["logicalIndex"], 12)
+        self.assertEqual(result["viewpoint"]["logicalIndex"], 12)
         workspace = room_control.run(self.control_args(created, "workspace"))
         self.assertEqual(workspace["viewpoint"]["submission_handle"], workspace["submissions"][0])
-        self.assertEqual(workspace["viewpoint"]["position"]["progress"], 0.25)
+        self.assertEqual(workspace["viewpoint"]["progress"], 0.25)
 
     def test_concurrent_conflict_inactive_room_and_new_session(self):
         created = self.create()

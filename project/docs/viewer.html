@@ -483,7 +483,7 @@
   var allowNoteAnchors = query.has("note-anchors") ? query.get("note-anchors") !== "0" : storedSettings.allowNoteAnchors !== false;
   var hideTallOutputs = query.has("hide-tall") ? query.get("hide-tall") !== "0" : storedSettings.hideTallOutputs !== false;
   var noteFocusHighlighting = query.has("note-focus") ? query.get("note-focus") === "1" : storedSettings.noteFocusHighlighting === true;
-  var autoColorNotes = query.has("auto-color") ? query.get("auto-color") === "1" : storedSettings.autoColorNotes === true;
+  var autoColorNotes = query.has("auto-color") ? query.get("auto-color") === "1" : storedSettings.autoColorNotes !== false;
   var showNoteCopyButtons = query.has("note-copy") ? query.get("note-copy") !== "0" : storedSettings.showNoteCopyButtons !== false;
   function normalizeNotesHorizontalGap(value) {
     if (value == null || value === "") return 5.125;
@@ -1773,7 +1773,7 @@
     hideTallOutputs = true;
     allowNoteAnchors = true;
     noteFocusHighlighting = false;
-    autoColorNotes = false;
+    autoColorNotes = true;
     showNoteCopyButtons = true;
     notesHorizontalGap = 5.125;
     noteConnectorThickness = 0.140625;

@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+const root = path.resolve(__dirname, "..");
+function read(relative) {
+  return fs.readFileSync(path.join(root, relative), "utf8");
+}
+function requireText(relative, snippets) {
+  const source = read(relative);
+  for (const snippet of snippets) {
+    if (!source.includes(snippet)) {
+      throw new Error(`${relative} is missing: ${snippet}`);
+    }
+  }
+}
+
+requireText("../.agents/skills/batch-notebook-create-room/SKILL.md", [
+  "The path to the base/assignment `.ipynb` notebook.",
+  "The paths to all student `.ipynb` notebooks.",
+  "Which server to use:",
+  "How would you like me to open the grading interface?",
+  "Open and prepare everything automatically (recommended)",
+  "Do not discover or guess the base/student paths",
+  "Never use `--auto-confirm`",
+  "Regardless of whether `task_ranges.json` was supplied by the user or generated",
+  "always open the interactive review interface",
+  "attachment, JSON validation, rendered HTML preview",
+  "looks correct is not confirmation",
+  "including the `/rooms/`",
+  "never construct",
+  "separate browser/web-preview action",
+  "Range boundaries are inclusive",
+  "exclusive boundary or put the first cell of the next task",
+  "second click is inclusive, not the first cell after the range",
+  "press **Confirm task ranges**",
+  "Do not navigate the browser",
+]);
+requireText("docs/task-ranges-review.html", [
+  'id="base-file"',
+  'id="task-file"',
+  'id="confirm-task-ranges"',
+  "Ranges include both clicked cells",
+]);
+requireText("docs/task-ranges-review.js", [
+  'target: "cell_range"',
+  "api.replaceNotes",
+  "state.draft.push",
+  "Array.isArray(state.draft)",
+  "not the cell after the range",
+  "Choose last cell…",
+  "Start cell selected:",
+  "Selection restarted.",
+  'header: String(task.points) + " points"',
+  'comment: String(task.title) + "\\n\\nInclusive range: cells "',
+]);
+requireText("../.agents/skills/batch-notebook-create-room/scripts/task_ranges.py", [
+  '"header": f"{task[\'points\']} points"',
+  'f"{title}. "',
+]);
+requireText("docs/multi-notebook-grader.js", [
+  "syncTaskRangePreviewNotes",
+  "editTaskRangePreviewNote",
+  "Choose last cell…",
+  "Start cell selected:",
+  'header: String(task.points) + " points"',
+  'comment: String(task.title || ("Task " + (index + 1))) + "\\n\\nInclusive range: "',
+  'header: String(normalized.points) + " points"',
+  'download("task_ranges.confirmed.json", confirmedDefinitions)',
+  "taskRangeDraftConfirmed",
+  'if (fallbackToRender && !taskRangesPreviewFrame.srcdoc) renderTaskRangePreview(base)',
+  "autoColorNotes: true",
+  "autoColorNotes: initialHtmlExportSettings.autoColorNotes === true",
+  "notebookState.replaceNotes(initialNotes)",
+  'api.replaceNotes(notes, notes.map(function (note) { return note.runtime_note_id; }))',
+  'aria-label',
+  'target: "cell_range"',
+  'state.warmGeneration',
+]);
+requireText("docs/multi-notebook-grader.html", [
+  'aria-keyshortcuts="Control+Shift+M"',
+  "Confirm task ranges",
+  "Ranges include both clicked cells",
+]);
+requireText("docs/notebook-viewer.js", [
+  "cell-range-brace",
+  "function replaceNotes(nextNotes)",
+  "state.autoColorNotes = state.autoColorNotes !== false",
+  "handleViewportNavigationKey",
+]);
+requireText("docs/viewer.html", [
+  "storedSettings.autoColorNotes !== false",
+  "autoColorNotes = true",
+]);
+requireText("private-code/multi_notebook_grader_server.py", [
+  're.fullmatch(r"/api/v1/rooms/([0-9a-f-]{36})/viewpoint", path)',
+  "MAX_REQUEST_BYTES = 8 * 1024 * 1024",
+]);
+const roomClient = read("docs/multi-notebook-rooms.js");
+if (roomClient.includes("content_base64")) {
+  throw new Error("docs/multi-notebook-rooms.js must not upload complete notebook files");
+}
+
+console.log("Batch review integration checks passed.");

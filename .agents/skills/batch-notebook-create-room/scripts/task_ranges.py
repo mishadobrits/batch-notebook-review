@@ -140,9 +140,9 @@ def task_notes(cells: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> list
             "runtime_note_id": f"task-range-preview-{index}",
             "color": colors[(index - 1) % len(colors)],
             "opacity": 0.65,
-            "header": title,
+            "header": f"{task['points']} points",
             "comment": (
-                f"Proposed maximum: {task['points']} points. "
+                f"{title}. "
                 f"Inclusive notebook cells {start['index'] + 1}–{end['index'] + 1}."
             ),
             "anchors": [{
