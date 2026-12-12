@@ -202,10 +202,14 @@ async function launchAndOpen(data, argumentsValue) {
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-dev-shm-usage",
+    // Keep visible automation stable while several notebook columns are open
+    // and neighboring columns are being warmed in the background.
+    "--disable-gpu",
+    "--disable-gpu-compositing",
     "--start-maximized",
     "--window-size=1600,1000",
   ];
-  if (argumentsValue.headless) browserArguments.push("--headless=new", "--disable-gpu");
+  if (argumentsValue.headless) browserArguments.push("--headless=new");
   if (typeof process.getuid === "function" && process.getuid() === 0) browserArguments.push("--no-sandbox");
   browserArguments.push("about:blank");
   const child = spawn(browser, browserArguments, {
