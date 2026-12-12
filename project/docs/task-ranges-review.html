@@ -36,6 +36,13 @@
     .editor-actions .confirm { flex:1 1 100%; padding:.7rem .8rem; font-weight:700; font-size:1rem; }
     .status { min-height:2.8rem; margin-top:.65rem; color:var(--muted); font-size:.86rem; }
     .status.error { color:var(--danger); }
+    .manual-setup { max-width:42rem; margin:4rem auto; padding:1.25rem; border:1px solid var(--line); border-radius:.65rem; background:var(--panel); box-shadow:0 .2rem .8rem rgb(20 40 60 / 7%); }
+    .manual-setup h2 { margin:0; font-size:1.1rem; }
+    .manual-setup p { margin:.4rem 0 1rem; color:var(--muted); }
+    .manual-file { display:grid; gap:.3rem; margin-top:.8rem; font-weight:600; }
+    .manual-file input { width:100%; padding:.55rem; border:1px solid var(--line); border-radius:.4rem; background:#fff; font:inherit; font-weight:400; }
+    .manual-status { min-height:1.5rem; margin-top:.8rem; color:var(--muted); font-size:.88rem; }
+    .manual-status.error { color:var(--danger); }
     .loading { display:grid; place-items:center; min-height:50vh; color:var(--muted); }
     .loading[hidden], [hidden] { display:none !important; }
     @media (max-width:850px) { .review-layout { grid-template-columns:1fr; height:auto; } .preview-panel { height:55vh; min-height:25rem; } .editor-panel { min-height:30rem; } }
@@ -47,7 +54,14 @@
     <p id="review-subtitle">The grading agent is preparing the base notebook and task ranges. Review the highlighted ranges, edit them if needed, then confirm. Confirmation finishes this review step.</p>
   </header>
   <main>
-    <div class="loading" id="loading" role="status">Waiting for the grading agent to select the files…</div>
+    <section class="manual-setup" id="manual-setup" aria-labelledby="manual-setup-title">
+      <h2 id="manual-setup-title">Open task ranges manually</h2>
+      <p>Select the base notebook and the task_ranges.json file. The review editor will open after both files are selected.</p>
+      <label class="manual-file">Base notebook (.ipynb)<input type="file" id="base-file" accept=".ipynb"></label>
+      <label class="manual-file">Task ranges (task_ranges.json)<input type="file" id="task-file" accept="application/json,.json"></label>
+      <div class="manual-status" id="manual-status" role="status" aria-live="polite"></div>
+    </section>
+    <div class="loading" id="loading" role="status" hidden>Waiting for the grading agent to select the files…</div>
     <div class="review-layout" id="review-layout" hidden>
       <section class="preview-panel" aria-label="Base notebook preview"><iframe id="notebook-preview" title="Base notebook preview"></iframe></section>
       <aside class="editor-panel" aria-labelledby="editor-title">
@@ -63,9 +77,6 @@
       </aside>
     </div>
   </main>
-  <input type="file" id="base-file" accept=".ipynb" hidden>
-  <input type="file" id="task-file" accept="application/json,.json" hidden>
-
   <script src="./html-sanitize.js?v=jupyter-md-1"></script>
   <script src="./notebook-styles.js?v=task-range-header-md-1"></script>
   <script src="./notebook-viewer.js?v=task-range-boundary-nav-3"></script>
@@ -77,6 +88,6 @@
   <script src="./latex-diff.js?v=structural-latex-3"></script>
   <script src="./katex/embedded-assets.js?v=inline-srcdoc-1"></script>
   <script src="./ipynb-to-html.js?v=task-range-review-renderer-2"></script>
-  <script src="./task-ranges-review.js?v=task-ranges-review-11"></script>
+  <script src="./task-ranges-review.js?v=task-ranges-review-12"></script>
 </body>
 </html>

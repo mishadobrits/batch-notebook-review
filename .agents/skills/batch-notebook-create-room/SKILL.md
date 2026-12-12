@@ -85,6 +85,13 @@ attachment, JSON validation, rendered HTML preview, or saying that the file
 looks correct is not confirmation. Do not attach `task_ranges.json` as the
 requested action instead of opening the interface.
 
+This is a hard sequencing gate: do not open any browser page, web preview, or
+room URL for task-range review before the validated base notebook and
+`task_ranges.json` are ready. A local JSON file cannot populate the review page
+by itself. If the user chooses manual review, open the review page only after
+both files are ready; it must show file pickers for the user to select the base
+notebook and `task_ranges.json`.
+
 The interface must show the rendered base notebook and every proposed range.
 The user must be able to:
 
@@ -117,13 +124,14 @@ path. The canonical review URL is therefore
 a separate browser/web-preview action: this helper selects the canonical URL,
 transfers both files, and opens the visible browser page.
 
-This command is mandatory for the review step. Do not navigate the browser
-directly to `task-ranges-review.html` and do not give the user that bare URL:
-the page intentionally starts with “Waiting for the grading agent to select
-the files…” until the helper transfers both files through browser automation.
-The helper must remain running while the user edits the ranges and confirms
-them. If the page still shows that waiting message, the review has not started;
-run the helper or diagnose its error instead of asking the user to refresh or
+For automatic browser control, this command is mandatory and the helper must
+remain running while the user edits the ranges and confirms them. Do not
+navigate directly to the bare URL in automatic mode. If the user explicitly
+chooses manual review, open the same canonical URL after validation and tell
+them to select both files in the page; do not use the helper in that mode.
+The manual page must not be a blank waiting screen. If it shows the old
+“Waiting for the grading agent to select the files…” state, use the updated
+review page or diagnose the server/assets instead of asking the user to
 confirm an empty page.
 
 The helper validates the base notebook and non-empty task list before opening

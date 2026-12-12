@@ -89,19 +89,23 @@ async function setFile(session, selector, path) {
 function reviewUrlCandidates(value) {
   const url = new URL(String(value).trim());
   if (!["http:", "https:"].includes(url.protocol)) throw new ReviewError("--url must use HTTP or HTTPS.");
+  const cacheBust = (candidate) => {
+    candidate.searchParams.set("v", "task-ranges-review-12");
+    return candidate;
+  };
   const basePath = url.pathname.replace(/\/+$/, "");
   // criteria_workspace_server.py serves the review page directly from its
   // docs root. The multi-notebook room server keeps its assets below /rooms.
   // Accept both server URL shapes because agents may be given either one.
   if (basePath === "/rooms" || basePath.startsWith("/rooms/")) {
     url.pathname = "/rooms/task-ranges-review.html";
-    return [url.toString()];
+    return [cacheBust(url).toString()];
   }
   const criteriaUrl = new URL(url.toString());
   criteriaUrl.pathname = (basePath ? basePath : "") + "/task-ranges-review.html";
   const roomUrl = new URL(url.toString());
   roomUrl.pathname = "/rooms/task-ranges-review.html";
-  return [criteriaUrl.toString(), roomUrl.toString()];
+  return [cacheBust(criteriaUrl).toString(), cacheBust(roomUrl).toString()];
 }
 
 async function reviewUrl(value) {

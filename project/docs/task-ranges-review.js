@@ -3,6 +3,8 @@
 
   var baseInput = document.getElementById("base-file");
   var taskInput = document.getElementById("task-file");
+  var manualSetup = document.getElementById("manual-setup");
+  var manualStatus = document.getElementById("manual-status");
   var loading = document.getElementById("loading");
   var layout = document.getElementById("review-layout");
   var subtitle = document.getElementById("review-subtitle");
@@ -134,7 +136,14 @@
     });
   }
 
-  function setStatus(message, isError) { status.textContent = message || ""; status.classList.toggle("error", !!isError); }
+  function setStatus(message, isError) {
+    status.textContent = message || "";
+    status.classList.toggle("error", !!isError);
+    if (manualStatus) {
+      manualStatus.textContent = message || "";
+      manualStatus.classList.toggle("error", !!isError);
+    }
+  }
 
   function clearConfirmation() {
     window.taskRangesReview.confirmed = false;
@@ -426,7 +435,7 @@
   function loadData(baseData, taskData, baseName) {
     state.base = normalizeBase(clone(baseData));
     if (!Array.isArray(taskData)) throw new Error("Task ranges JSON must contain an array of tasks.");
-    state.draft = clone(taskData); ensurePreviewRuntimeIds(); state.activeTask = -1; state.activeStart = null; loading.hidden = true; layout.hidden = false;
+    state.draft = clone(taskData); ensurePreviewRuntimeIds(); state.activeTask = -1; state.activeStart = null; manualSetup.hidden = true; loading.hidden = true; layout.hidden = false;
     setEditorEnabled(true);
     subtitle.textContent = "Review the ranges in " + String(baseName || "the base notebook") + ". Confirmation finishes this review step.";
     window.taskRangesReview.ready = true; setStatus("Review every task boundary and point value, then press Confirm task ranges.", false); setTimeout(renderPreview, 0);

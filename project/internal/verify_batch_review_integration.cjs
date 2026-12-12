@@ -36,11 +36,13 @@ requireText("../.agents/skills/batch-notebook-create-room/SKILL.md", [
   "exclusive boundary or put the first cell of the next task",
   "second click is inclusive, not the first cell after the range",
   "press **Confirm task ranges**",
-  "Do not navigate the browser",
+  "navigate directly to the bare URL",
 ]);
 requireText("docs/task-ranges-review.html", [
   'id="base-file"',
   'id="task-file"',
+  'id="manual-setup"',
+  "Open task ranges manually",
   'id="confirm-task-ranges"',
   "Ranges include both clicked cells",
 ]);
