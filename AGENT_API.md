@@ -19,6 +19,22 @@ All examples below use these placeholders:
 
 Never put an invitation or agent token in a repository, notebook, command history, screenshot, log, or chat response. Do not use the room-administrator credential. Agents need only the room ID, invitation, local notebook files, and a non-empty actor name.
 
+## Prepare `task-ranges.json` for room setup
+
+Use the **base notebook** to build a non-empty JSON array in notebook order. For each task, write the `start_cell_id` of its first cell (usually the heading), the **inclusive** `end_cell_id` of its last cell, and the maximum `points` as a non-negative number. Both IDs must resolve in the base notebook. Ranges may have gaps and must not overlap. For missing or duplicate cell IDs, use the fallback described in section 3.
+
+For example, if the base cells are `task-one` (heading), `base-code` (answer), then `task-two` (next heading), the first task covers the first two cells:
+
+```json
+[
+  {"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}
+]
+```
+
+When converting a standalone rubric, resolve its boundaries before writing the file. For `end_before_cell_id`, use the ID of the cell immediately preceding that boundary. For an implicit end, use the cell before the next task starts, or the final base cell for the last task.
+
+The room server ignores `end_before_cell_id` and defaults a missing `end_cell_id` to `start_cell_id`. An unchanged heading can then trigger an automatic zero even when the answer below it has changed. Before finalizing the room, check that each range includes its intended answer cells. Equal endpoints are valid for a single-cell task.
+
 ## 1. Join a room
 
 Joining is a two-factor check:
