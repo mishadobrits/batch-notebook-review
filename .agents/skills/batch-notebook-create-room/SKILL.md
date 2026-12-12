@@ -36,6 +36,13 @@ Ask the user explicitly for:
      invitation filled, leaving file selection or joining to the user;
    - **Return a prefilled link only:** do not control a browser; return the URL
      with the grader name and invitation filled in.
+6. Separately, how should I open the task-range review step?
+   - **Open and prepare the review automatically (recommended):** start a visible
+     Chromium browser through `review_task_ranges.mjs`, transfer the exact base
+     notebook and `task_ranges.json` into the page's file inputs with browser
+     automation, and leave the review open for the user;
+   - **Open the review manually:** open the canonical review page and let the
+     user choose the base notebook and `task_ranges.json` in its file pickers.
 
 Do not discover or guess the base/student paths from the scenario directory.
 Ask for them even when the scenario contains plausible notebook files. The
@@ -106,7 +113,7 @@ Do not create the room, open the main grader, or claim that review is complete
 until the user has confirmed the ranges. Never use `--auto-confirm`, even
 though the helper retains that legacy option for tests.
 
-Use the repository review helper when visible browser control is selected:
+Use the repository review helper when automatic review browser control is selected:
 
 ```text
 node project/private-code/review_task_ranges.mjs \
@@ -124,9 +131,9 @@ path. The canonical review URL is therefore
 a separate browser/web-preview action: this helper selects the canonical URL,
 transfers both files, and opens the visible browser page.
 
-For automatic browser control, this command is mandatory and the helper must
+For automatic review browser control, this command is mandatory and the helper must
 remain running while the user edits the ranges and confirms them. Do not
-navigate directly to the bare URL in automatic mode. If the user explicitly
+navigate directly to the bare URL in automatic review mode. If the user explicitly
 chooses manual review, open the same canonical URL after validation and tell
 them to select both files in the page; do not use the helper in that mode.
 The manual page must not be a blank waiting screen. If it shows the old
