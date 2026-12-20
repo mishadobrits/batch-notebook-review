@@ -2,7 +2,7 @@
 
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { spawn } from "node:child_process";
 
 // Rendering a full notebook with the shared Markdown/KaTeX viewer can take
@@ -120,22 +120,13 @@ async function reviewUrl(value) {
 }
 
 async function run(args) {
-  // Validate all inputs before launching Chromium.  The review page starts in
-  // a waiting state, which is only useful while the agent is transferring
-  // already prepared files.  Never show that page while task_ranges.json is
-  // still missing, malformed, or empty.
+  // Check that both inputs exist before launching Chromium, but leave their
+  // contents to the browser. Reading and injecting the JSON here duplicates
+  // the file-input transfer and can make Chromium terminate the renderer.
   const basePath = args.base;
   const taskPath = args.tasks;
   accessSync(basePath, constants.R_OK);
   accessSync(taskPath, constants.R_OK);
-  const baseData = JSON.parse(readFileSync(basePath, "utf8").replace(/^\uFEFF/, ""));
-  const taskData = JSON.parse(readFileSync(taskPath, "utf8").replace(/^\uFEFF/, ""));
-  if (!baseData || typeof baseData !== "object" || !Array.isArray(baseData.cells)) {
-    throw new ReviewError("The base file is not a Jupyter notebook.");
-  }
-  if (!Array.isArray(taskData) || taskData.length === 0) {
-    throw new ReviewError("task_ranges.json must be a non-empty array. Generate it before opening the review interface.");
-  }
   const browser = browserExecutable(args.browser);
   profile = mkdtempSync(join(tmpdir(), "matrix-grader-review-browser-"));
   const browserArgs = [
@@ -159,12 +150,7 @@ async function run(args) {
     await waitFor(session, "document.readyState === 'complete' && document.getElementById('base-file') && document.getElementById('task-file')", timeout, "the review page");
     debug("page ready");
     await setFile(session, "#base-file", basePath); debug("base selected"); await setFile(session, "#task-file", taskPath); debug("tasks selected");
-    const loaded = await session.send("Runtime.evaluate", {
-      expression: `window.taskRangesReview.loadData(${JSON.stringify(baseData)}, ${JSON.stringify(taskData)}, ${JSON.stringify(basename(basePath))})`,
-      returnByValue: true,
-    });
-    if (loaded.exceptionDetails) throw new ReviewError("The review page could not receive the base notebook and task ranges.");
-    debug("load requested");
+    debug("files selected; waiting for browser-side loading");
     await waitFor(session, "window.taskRangesReview && window.taskRangesReview.ready === true", timeout, "loaded task ranges");
     debug("ranges loaded");
     if (args.autoConfirm) await session.send("Runtime.evaluate", { expression: "document.getElementById('confirm-task-ranges').click()" });

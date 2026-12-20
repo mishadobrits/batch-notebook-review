@@ -16,6 +16,14 @@ function requireText(relative, snippets) {
     }
   }
 }
+function forbidText(relative, snippets) {
+  const source = read(relative);
+  for (const snippet of snippets) {
+    if (source.includes(snippet)) {
+      throw new Error(`${relative} must not contain: ${snippet}`);
+    }
+  }
+}
 
 requireText("../.agents/skills/batch-notebook-create-room/SKILL.md", [
   "The path to the base/assignment `.ipynb` notebook.",
@@ -99,6 +107,15 @@ requireText("docs/viewer.html", [
 requireText("private-code/multi_notebook_grader_server.py", [
   're.fullmatch(r"/api/v1/rooms/([0-9a-f-]{36})/viewpoint", path)',
   "MAX_REQUEST_BYTES = 8 * 1024 * 1024",
+]);
+requireText("private-code/review_task_ranges.mjs", [
+  'session.send("DOM.setFileInputFiles"',
+  'window.taskRangesReview && window.taskRangesReview.ready === true',
+]);
+forbidText("private-code/review_task_ranges.mjs", [
+  'readFileSync(basePath',
+  'readFileSync(taskPath',
+  'window.taskRangesReview.loadData(',
 ]);
 const roomClient = read("docs/multi-notebook-rooms.js");
 if (roomClient.includes("content_base64")) {
