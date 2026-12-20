@@ -39,8 +39,8 @@ Ask the user explicitly for:
 6. Separately, how should I open the task-range review step?
    - **Open and prepare the review automatically (recommended):** start a visible
      Chromium browser through `review_task_ranges.mjs`, transfer the exact base
-     notebook and `task_ranges.json` into the page's file inputs with browser
-     automation, and leave the review open for the user;
+     notebook and `task_ranges.json` into the page's file inputs through
+     ChromeDriver/WebDriver, and leave the review open for the user;
    - **Open the review manually:** open the canonical review page and let the
      user choose the base notebook and `task_ranges.json` in its file pickers.
 
@@ -141,9 +141,9 @@ The manual page must not be a blank waiting screen. If it shows the old
 review page or diagnose the server/assets instead of asking the user to
 confirm an empty page.
 
-The helper validates the base notebook and non-empty task list before opening
-Chromium, so the user must never see a waiting review page while generation is
-still incomplete.
+The helper verifies that both files are readable before opening Chromium, and
+the browser validates their contents after WebDriver selects them. The user
+must never see a waiting review page while generation is still incomplete.
 
 ## Stage 3 — choose the server and open the room
 

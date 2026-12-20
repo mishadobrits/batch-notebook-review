@@ -109,10 +109,14 @@ requireText("private-code/multi_notebook_grader_server.py", [
   "MAX_REQUEST_BYTES = 8 * 1024 * 1024",
 ]);
 requireText("private-code/review_task_ranges.mjs", [
-  'session.send("DOM.setFileInputFiles"',
+  '"/usr/bin/chromedriver"',
+  'using: "css selector"',
+  '/element/${elementId}/value',
   'window.taskRangesReview && window.taskRangesReview.ready === true',
 ]);
 forbidText("private-code/review_task_ranges.mjs", [
+  'DOM.setFileInputFiles',
+  'Runtime.evaluate',
   'readFileSync(basePath',
   'readFileSync(taskPath',
   'window.taskRangesReview.loadData(',
