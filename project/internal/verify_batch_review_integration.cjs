@@ -101,6 +101,8 @@ requireText("docs/multi-notebook-grader.html", [
   ".matrix-cell.is-graded.is-partial",
   "--matrix-score-percent",
   "multi-notebook-grader.js?v=matrix-score-display-1",
+  "border-left: 4px solid var(--note-color, #ffe566)",
+  "background: var(--note-color, transparent)",
 ]);
 forbidText("docs/multi-notebook-grader.html", [
   ".matrix-cell.is-graded { background: var(--success-soft); box-shadow:",
