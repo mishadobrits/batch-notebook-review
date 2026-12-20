@@ -88,11 +88,24 @@ requireText("docs/multi-notebook-grader.js", [
   'aria-label',
   'target: "cell_range"',
   'state.warmGeneration',
+  'var isMaximum = scoreAvailable',
+  'var isPartial = scoreAvailable',
+  'if (isMaximum) gradeLabel.textContent = ""',
+  'notesLabel.textContent = noteCount ? noteCount + " notes" : ""',
 ]);
 requireText("docs/multi-notebook-grader.html", [
   'aria-keyshortcuts="Control+Shift+M"',
   "Confirm task ranges",
   "Ranges include both clicked cells",
+  "--danger-soft: #f6dddd",
+  ".matrix-cell.is-graded.is-partial",
+  "--matrix-score-percent",
+  "multi-notebook-grader.js?v=matrix-score-display-1",
+]);
+forbidText("docs/multi-notebook-grader.html", [
+  ".matrix-cell.is-graded { background: var(--success-soft); box-shadow:",
+  ".matrix-cell.is-automatic { background: #e9ecef; box-shadow:",
+  ".matrix-cell.is-loading { background: #f4f6f8; color: var(--muted); box-shadow:",
 ]);
 requireText("docs/notebook-viewer.js", [
   "cell-range-brace",
