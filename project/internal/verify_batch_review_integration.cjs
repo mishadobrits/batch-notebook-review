@@ -100,9 +100,12 @@ requireText("docs/multi-notebook-grader.js", [
   'gradeMatrix.dataset.wholeGradeStructure = wholeNotebookMatrixStructure()',
   'gradeControl.textContent = "Notebook grade: " + String(notebookGrade.grade) + " / " + String(notebookGrade.maximum)',
   'gradeLabel.textContent = "Grade: " + String(grade.grade)',
+  'event.code === "Space"',
+  'Ctrl+Shift+Space',
 ]);
+forbidText("docs/multi-notebook-grader.js", ["Ctrl+Shift+M", '=== "m"']);
 requireText("docs/multi-notebook-grader.html", [
-  'aria-keyshortcuts="Control+Shift+M"',
+  'aria-keyshortcuts="Control+Shift+Space"',
   "Confirm task ranges",
   "Ranges include both clicked cells",
   "--danger-soft: #f6dddd",
@@ -122,6 +125,8 @@ requireText("docs/multi-notebook-grader.html", [
   ".matrix-cell.is-whole-notebook-task",
 ]);
 forbidText("docs/multi-notebook-grader.html", [
+  "Control+Shift+M",
+  "Ctrl+Shift+M",
   ".matrix-cell.is-graded { background: var(--success-soft); box-shadow:",
   ".matrix-cell.is-automatic { background: #e9ecef; box-shadow:",
   ".matrix-cell.is-loading { background: #f4f6f8; color: var(--muted); box-shadow:",

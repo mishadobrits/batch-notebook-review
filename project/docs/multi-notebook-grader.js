@@ -2633,8 +2633,8 @@
     tableView.hidden = !table;
     columnsViewport.hidden = table;
     toggleTableView.textContent = table ? "Notebook view" : "Table view";
-    toggleTableView.title = (table ? "Show notebook view" : "Show table view") + " (Ctrl+Shift+M)";
-    toggleTableView.setAttribute("aria-keyshortcuts", "Control+Shift+M");
+    toggleTableView.title = (table ? "Show notebook view" : "Show table view") + " (Ctrl+Shift+Space)";
+    toggleTableView.setAttribute("aria-keyshortcuts", "Control+Shift+Space");
     toggleTableView.setAttribute("aria-pressed", table ? "true" : "false");
     if (table) {
       state.warmGeneration += 1;
@@ -4198,7 +4198,7 @@
     var notebookModalOpen = ownerDocument && ownerDocument !== document && ownerDocument.querySelector(".modal-backdrop.open");
     var dialogOpen = gradeDialog.open || matrixCellDialog.open || notebookGradeDialog.open || notebookModalOpen;
     var tableShortcut = !event.altKey && event.shiftKey && (event.ctrlKey || event.metaKey) &&
-      String(event.key).toLowerCase() === "m";
+      (event.code === "Space" || event.key === " " || event.key === "Spacebar");
     if (tableShortcut && !dialogOpen && !isTextEditingTarget(event.target) && !app.hidden) {
       event.preventDefault();
       event.stopPropagation();
