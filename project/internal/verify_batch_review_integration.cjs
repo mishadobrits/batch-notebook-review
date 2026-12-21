@@ -107,6 +107,8 @@ requireText("docs/multi-notebook-grader.html", [
   "multi-notebook-grader.js?v=whole-notebook-matrix-1",
   "border-left: 4px solid var(--note-color, #ffe566)",
   "background: var(--note-color, transparent)",
+  "overflow-x: hidden",
+  "overflow-y: auto",
   ".matrix-whole-notebook-slot.is-vertical .matrix-cell",
   ".matrix-cell.is-whole-notebook",
 ]);
