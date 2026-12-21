@@ -222,6 +222,7 @@
     this.deferred = false;
     this.adminSetup = false;
     this.viewpointKey = null;
+    this.gradeSyncReady = false;
   }
 
   RoomAdapter.prototype.studentName = adapterStudentName;
@@ -275,6 +276,8 @@
     var self = this;
     this.handles = handles.slice();
     this.apply(workspace, true);
+    this.gradeSyncReady = true;
+    Grader.reconcileAutomaticGrades();
     clearInterval(this.pollTimer);
     this.pollTimer = setInterval(function () {
       if (self.busy) return;
@@ -335,6 +338,7 @@
   };
 
   RoomAdapter.prototype.syncGrades = function (snapshot) {
+    if (!this.gradeSyncReady) return;
     var self = this;
     this.pendingGrades = snapshot;
     clearTimeout(this.gradeTimer);

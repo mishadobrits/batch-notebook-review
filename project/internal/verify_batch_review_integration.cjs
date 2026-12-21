@@ -111,7 +111,8 @@ requireText("docs/multi-notebook-grader.html", [
   "--danger-soft: #f6dddd",
   ".matrix-cell.is-graded.is-partial",
   "--matrix-score-percent",
-  "multi-notebook-grader.js?v=whole-notebook-task-cells-1",
+  "multi-notebook-grader.js?v=room-grade-bootstrap-1",
+  "multi-notebook-rooms.js?v=room-grade-bootstrap-1",
   "White = not graded. Green with no grade shown = maximum grade.",
   ".matrix-legend { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.9rem; text-align: center; }",
   ".matrix-whole-notebook-task-slot.is-horizontal:not(.is-last)",
@@ -161,6 +162,24 @@ forbidText("private-code/review_task_ranges.mjs", [
 const roomClient = read("docs/multi-notebook-rooms.js");
 if (roomClient.includes("content_base64")) {
   throw new Error("docs/multi-notebook-rooms.js must not upload complete notebook files");
+}
+requireText("docs/multi-notebook-rooms.js", [
+  "this.gradeSyncReady = false",
+  "if (!this.gradeSyncReady) return;",
+  "this.gradeSyncReady = true;",
+  "Grader.reconcileAutomaticGrades();",
+]);
+requireText("docs/multi-notebook-grader.js", [
+  "reconcileAutomaticGrades: function ()",
+  "state.columns.forEach(ensureAutomaticGradesForColumn)",
+]);
+
+const roomStart = roomClient.indexOf("RoomAdapter.prototype.start = function");
+const applyWorkspace = roomClient.indexOf("this.apply(workspace, true);", roomStart);
+const enableGradeSync = roomClient.indexOf("this.gradeSyncReady = true;", roomStart);
+const reconcileAutomatic = roomClient.indexOf("Grader.reconcileAutomaticGrades();", roomStart);
+if (!(roomStart >= 0 && applyWorkspace > roomStart && enableGradeSync > applyWorkspace && reconcileAutomatic > enableGradeSync)) {
+  throw new Error("Room grade sync must start only after the authoritative workspace is applied");
 }
 
 console.log("Batch review integration checks passed.");

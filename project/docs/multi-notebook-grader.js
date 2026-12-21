@@ -4728,6 +4728,9 @@
     applyRoomWorkspace: applyRoomWorkspace,
     openRoomViewpoint: openRoomViewpoint,
     roomGradeSnapshot: roomGradeSnapshot,
+    reconcileAutomaticGrades: function () {
+      state.columns.forEach(ensureAutomaticGradesForColumn);
+    },
     roomNotesSnapshot: function (studentIndex) {
       return roomColumnNotes(state.columns[studentIndex]);
     },
