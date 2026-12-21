@@ -92,6 +92,10 @@ requireText("docs/multi-notebook-grader.js", [
   'var isPartial = scoreAvailable',
   'if (isMaximum) gradeLabel.textContent = ""',
   'notesLabel.textContent = noteCount ? noteCount + " notes" : ""',
+  'td.colSpan = Math.max(1, state.tasks.length)',
+  'td.rowSpan = Math.max(1, state.tasks.length)',
+  'button.className = "matrix-cell is-graded is-whole-notebook"',
+  'gradeMatrix.dataset.wholeGradeStructure = wholeNotebookMatrixStructure()',
 ]);
 requireText("docs/multi-notebook-grader.html", [
   'aria-keyshortcuts="Control+Shift+M"',
@@ -100,9 +104,11 @@ requireText("docs/multi-notebook-grader.html", [
   "--danger-soft: #f6dddd",
   ".matrix-cell.is-graded.is-partial",
   "--matrix-score-percent",
-  "multi-notebook-grader.js?v=matrix-score-display-1",
+  "multi-notebook-grader.js?v=whole-notebook-matrix-1",
   "border-left: 4px solid var(--note-color, #ffe566)",
   "background: var(--note-color, transparent)",
+  ".matrix-whole-notebook-slot.is-vertical .matrix-cell",
+  ".matrix-cell.is-whole-notebook",
 ]);
 forbidText("docs/multi-notebook-grader.html", [
   ".matrix-cell.is-graded { background: var(--success-soft); box-shadow:",
