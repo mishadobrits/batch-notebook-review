@@ -2181,7 +2181,7 @@
     else if (grade && !automatic) gradeLabel.textContent = "Grade: " + String(grade.grade);
     else gradeLabel.textContent = "";
     var noteCount = notesForTask(column, taskIndex).length;
-    notesLabel.textContent = noteCount ? noteCount + " notes" : "";
+    notesLabel.textContent = noteCount ? noteCount + (noteCount === 1 ? " note" : " notes") : "";
     var gradeDescription = notebookGrade ? String(notebookGrade.grade) : (automatic ? "Not graded" : (grade ? String(grade.grade) : "Not graded"));
     button.setAttribute("aria-label", state.tasks[taskIndex].title + ", " + column.name + ", " +
       gradeDescription + ", " + notesLabel.textContent);
