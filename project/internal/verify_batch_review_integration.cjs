@@ -109,7 +109,7 @@ requireText("docs/multi-notebook-grader.html", [
   ".matrix-cell.is-graded.is-partial",
   "--matrix-score-percent",
   "multi-notebook-grader.js?v=whole-notebook-task-cells-1",
-  "White = not graded. Green + no grade = max grade.",
+  "White = not graded. Green with no grade shown = maximum grade.",
   ".matrix-whole-notebook-task-slot.is-horizontal:not(.is-last)",
   ".matrix-whole-notebook-task-slot.is-vertical:not(.is-last)",
   ".matrix-notebook-grade-control",

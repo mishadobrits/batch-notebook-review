@@ -361,13 +361,15 @@
   }
   .matrix-cell.is-automatic { background: #e9ecef; }
   .matrix-cell.is-loading { background: #f4f6f8; color: var(--muted); }
-  .matrix-whole-notebook-task-slot.is-horizontal:not(.is-last) { border-right-color: transparent; }
-  .matrix-whole-notebook-task-slot.is-vertical:not(.is-last) { border-bottom-color: transparent; }
+  .matrix-whole-notebook-task-slot.is-horizontal:not(.is-last) { border-right: 0; }
+  .matrix-whole-notebook-task-slot.is-vertical:not(.is-last) { border-bottom: 0; }
   .matrix-cell.is-whole-notebook-task {
     height: 100%;
-    justify-content: center;
-    flex-direction: column;
-    gap: 0.35rem;
+    display: grid;
+    grid-template-rows: 1.65rem 1.65rem;
+    align-content: center;
+    justify-items: center;
+    gap: 0.15rem;
     text-align: center;
   }
   .matrix-notebook-grade-control,
@@ -381,9 +383,10 @@
     background: transparent;
     color: inherit;
   }
-  .matrix-notebook-grade-control { font-weight: 750; }
+  .matrix-notebook-grade-control { grid-row: 1; font-weight: 750; }
   .matrix-notebook-grade-control:hover:not(:disabled) { border: 0; background: rgba(255,255,255,0.42); }
   .matrix-whole-task-notes {
+    grid-row: 2;
     color: var(--muted);
     font-size: 0.86rem;
     white-space: nowrap;
@@ -644,7 +647,7 @@
       <div class="columns" id="columns"></div>
     </div>
     <div class="table-view" id="table-view" hidden>
-      <p class="matrix-legend">White = not graded. Green + no grade = max grade.</p>
+      <p class="matrix-legend">White = not graded. Green with no grade shown = maximum grade.</p>
       <table class="grade-matrix" id="grade-matrix"></table>
     </div>
   </main>
