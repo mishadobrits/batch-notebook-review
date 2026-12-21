@@ -2138,7 +2138,7 @@
     if (isPartial && maximum > 0) {
       button.style.setProperty("--matrix-score-percent", Math.max(0, Math.min(100, grade / maximum * 100)) + "%");
     }
-    button.querySelector(".matrix-cell-grade").textContent = String(notebookGrade.grade) + " / " + String(notebookGrade.maximum);
+    button.querySelector(".matrix-cell-grade").textContent = "Grade: " + String(notebookGrade.grade) + " / " + String(notebookGrade.maximum);
     button.setAttribute("aria-label", state.columns[studentIndex].name + ", whole notebook, " +
       String(notebookGrade.grade) + " out of " + String(notebookGrade.maximum));
   }
@@ -2177,8 +2177,8 @@
       return;
     }
     if (isMaximum) gradeLabel.textContent = "";
-    else if (notebookGrade) gradeLabel.textContent = String(notebookGrade.grade);
-    else if (grade && !automatic) gradeLabel.textContent = String(grade.grade);
+    else if (notebookGrade) gradeLabel.textContent = "Grade: " + String(notebookGrade.grade);
+    else if (grade && !automatic) gradeLabel.textContent = "Grade: " + String(grade.grade);
     else gradeLabel.textContent = "";
     var noteCount = notesForTask(column, taskIndex).length;
     notesLabel.textContent = noteCount ? noteCount + " notes" : "";

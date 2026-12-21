@@ -295,6 +295,7 @@
     overscroll-behavior: contain;
     padding: 3.5rem 1rem 1rem;
   }
+  .matrix-legend { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.9rem; }
   .grade-matrix {
     width: max-content;
     min-width: 100%;
@@ -363,9 +364,11 @@
   .matrix-whole-notebook-slot.is-vertical .matrix-cell { height: 100%; min-height: calc(5.3rem * var(--matrix-task-count)); }
   .matrix-cell.is-whole-notebook {
     justify-content: center;
-    flex-direction: column;
     text-align: center;
   }
+  .matrix-whole-notebook-slot.is-horizontal .matrix-cell { flex-direction: row; }
+  .matrix-whole-notebook-slot.is-vertical .matrix-cell { flex-direction: column; }
+  .matrix-whole-notebook-slot.is-vertical .matrix-whole-notebook-label { display: none; }
   .matrix-whole-notebook-label { color: var(--muted); font-size: 0.86rem; }
   .matrix-cell-grade { font-weight: 750; }
   .matrix-cell-notes { color: var(--muted); font-size: 0.86rem; }
@@ -621,6 +624,7 @@
       <div class="columns" id="columns"></div>
     </div>
     <div class="table-view" id="table-view" hidden>
+      <p class="matrix-legend">White = not graded. Green + no grade = max grade.</p>
       <table class="grade-matrix" id="grade-matrix"></table>
     </div>
   </main>
@@ -742,7 +746,7 @@
   <script src="./notebook-diff.js?v=standalone-diff-regex-1"></script>
   <script src="./multi-notebook-core.js?v=measured-output-4"></script>
   <script src="./multi-notebook-cache.js?v=decoded-neighbors-6"></script>
-  <script src="./multi-notebook-grader.js?v=whole-notebook-matrix-1"></script>
+  <script src="./multi-notebook-grader.js?v=matrix-grade-labels-1"></script>
   <script src="./multi-notebook-rooms.js?v=server-viewpoint-1"></script>
 </body>
 </html>
