@@ -110,6 +110,7 @@ requireText("docs/multi-notebook-grader.html", [
   "--matrix-score-percent",
   "multi-notebook-grader.js?v=whole-notebook-task-cells-1",
   "White = not graded. Green with no grade shown = maximum grade.",
+  ".matrix-legend { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.9rem; text-align: center; }",
   ".matrix-whole-notebook-task-slot.is-horizontal:not(.is-last)",
   ".matrix-whole-notebook-task-slot.is-vertical:not(.is-last)",
   ".matrix-notebook-grade-control",
