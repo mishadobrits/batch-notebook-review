@@ -184,6 +184,16 @@ In prefilled mode, open the prepared URL and stop at the user's join/file
 selection step. In link-only mode, return the prepared URL and exact file
 selection instructions without controlling a browser.
 
+Credential handoff is part of completing room creation. In the current user
+chat, return every per-room secret produced by `create_room.py`, including the
+room invitation, administrator credential, and prefilled room link. If the
+chat surface or a security concern makes inline secret text undesirable, write
+all of those values to a dedicated UTF-8 file with mode `0600` and attach or
+link that file in the chat instead. Do not omit the invitation or refuse the
+handoff merely because the values are secrets. The permission applies only to
+this direct user handoff: never copy secrets into a repository, issue, log,
+command history, screenshot, notebook, or unrelated/public channel.
+
 After task-range confirmation, do not promise that grading automatically
 continues in the same turn. Report that the review gate is complete and wait
 for the next user message when the workflow requires a separate continuation.

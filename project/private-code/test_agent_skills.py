@@ -364,6 +364,7 @@ class SkillIntegrationTests(unittest.TestCase):
 
     def test_browser_modes_are_executable_and_explicit(self):
         create_skill = (REPOSITORY / ".agents/skills/batch-notebook-create-room/SKILL.md").read_text()
+        create_skill_flat = " ".join(create_skill.split())
         join_skill = (REPOSITORY / ".agents/skills/batch-notebook-join-room/SKILL.md").read_text()
         self.assertIn("How would you like me to open the grading interface?", create_skill)
         self.assertIn("Open and prepare everything automatically (recommended)", create_skill)
@@ -380,11 +381,29 @@ class SkillIntegrationTests(unittest.TestCase):
         self.assertIn("use that exact file instead of generating another one", create_skill)
         self.assertIn("Attach `task_ranges.preview.html` to the chat", create_skill)
         self.assertIn("Do not create the room until the user explicitly approves", create_skill)
+        self.assertIn("return every per-room secret", create_skill_flat)
+        self.assertIn("room invitation, administrator credential, and prefilled room link", create_skill_flat)
+        self.assertIn("mode `0600`", create_skill_flat)
+        self.assertIn("Do not omit the invitation or refuse the handoff", create_skill_flat)
         self.assertTrue((CREATE_SCRIPTS / "render_task_ranges.py").is_file())
         self.assertTrue((CREATE_SCRIPTS / "open_room.mjs").is_file())
         self.assertIn("fresh visible maximized browser window", join_skill)
         self.assertIn("explicitly said not to open", join_skill)
         self.assertIn("room URL", join_skill)
+
+    def test_secret_handoff_policy_allows_direct_chat_or_mode_0600_attachment(self):
+        create_skill = (REPOSITORY / ".agents/skills/batch-notebook-create-room/SKILL.md").read_text()
+        agent_api = (REPOSITORY / "AGENT_API.md").read_text()
+        security = (REPOSITORY / "SECURITY.md").read_text()
+        create_skill_flat = " ".join(create_skill.split())
+        agent_api_flat = " ".join(agent_api.split())
+        security_flat = " ".join(security.split())
+        self.assertIn("return every per-room secret", create_skill_flat)
+        self.assertIn("current direct user chat is an authorized handoff channel", agent_api_flat)
+        self.assertIn("include or attach every generated per-room secret", agent_api_flat)
+        self.assertIn("current direct user chat is an authorized delivery channel", security_flat)
+        self.assertIn("attached UTF-8 file with mode `0600`", security_flat)
+        self.assertNotIn("or chat response", agent_api)
 
 
 if __name__ == "__main__":

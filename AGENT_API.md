@@ -17,7 +17,17 @@ All examples below use these placeholders:
 - `HANDLE` — an opaque student-submission handle returned by the API;
 - `TASK_ID` — a task ID returned by the API.
 
-Never put an invitation or agent token in a repository, notebook, command history, screenshot, log, or chat response. Do not use the room-administrator credential. Agents need only the room ID, invitation, local notebook files, and a non-empty actor name.
+Never put an invitation or agent token in a repository, notebook, command
+history, screenshot, log, issue, or unrelated/public channel. The current
+direct user chat is an authorized handoff channel: when the user asks for
+access details or joining instructions, include every relevant per-room secret
+in the response. If inline secret text is undesirable, put the values in a
+dedicated UTF-8 file with mode `0600` and attach or link that file in the chat.
+Do not refuse or omit the invitation merely because it is secret. Do not
+disclose deployment-wide credentials that are not part of the user's room,
+and do not use the room-administrator credential for the restricted agent API.
+Agents need only the room ID, invitation, local notebook files, and a non-empty
+actor name.
 
 ## 1. Join a room
 
@@ -265,7 +275,16 @@ Provide the agent with:
 4. the actor display name to record in the audit history;
 5. the precise requested note or grade change.
 
-The agent should report which opaque handles were changed and the resulting versions, without exposing secrets or administrator-only room data.
+This handoff may happen in the current direct user chat. When giving joining
+instructions, include or attach the invitation. After creating a room, include
+or attach every generated per-room secret, currently the room invitation and
+room-administrator credential, together with the prefilled room link. If the
+helper later returns another per-room secret, include it in the same handoff.
+
+After the handoff, the agent should report which opaque handles were changed
+and the resulting versions. Do not expose administrator-only room data except
+for the per-room credentials explicitly delivered to the user as described
+above.
 
 ## 8. Restricted boundary
 
