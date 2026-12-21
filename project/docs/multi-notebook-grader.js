@@ -2112,10 +2112,10 @@
     );
   }
 
-  function matrixWholeNotebookCell(studentIndex) {
-    return gradeMatrix.querySelector(
-      '.matrix-cell.is-whole-notebook[data-student-index="' + studentIndex + '"]'
-    );
+  function matrixWholeNotebookCells(studentIndex) {
+    return Array.from(gradeMatrix.querySelectorAll(
+      '.matrix-cell.is-whole-notebook-task[data-student-index="' + studentIndex + '"]'
+    ));
   }
 
   function matrixNoteCountText(noteCount) {
@@ -2128,37 +2128,36 @@
     }).join("");
   }
 
-  function updateWholeNotebookMatrixCell(studentIndex) {
-    var button = matrixWholeNotebookCell(studentIndex);
+  function updateWholeNotebookMatrixCells(studentIndex) {
+    var cells = matrixWholeNotebookCells(studentIndex);
     var column = state.columns[studentIndex];
     var notebookGrade = state.notebookGrades[notebookGradeKey(studentIndex)];
-    if (!button || !column || !notebookGrade) return;
+    if (!cells.length || !column || !notebookGrade) return;
     var grade = Number(notebookGrade.grade);
     var maximum = Number(notebookGrade.maximum);
     var isMaximum = Number.isFinite(grade) && Number.isFinite(maximum) && grade >= maximum;
     var isPartial = Number.isFinite(grade) && Number.isFinite(maximum) && grade < maximum;
-    button.classList.toggle("is-max", isMaximum);
-    button.classList.toggle("is-partial", isPartial);
-    button.style.removeProperty("--matrix-score-percent");
-    if (isPartial && maximum > 0) {
-      button.style.setProperty("--matrix-score-percent", Math.max(0, Math.min(100, grade / maximum * 100)) + "%");
-    }
-    button.querySelector(".matrix-cell-grade").textContent = "Grade: " + String(notebookGrade.grade) + " / " + String(notebookGrade.maximum);
-    button.querySelector(".matrix-whole-notebook-grade-control").setAttribute("aria-label", column.name + ", whole notebook, " +
-      String(notebookGrade.grade) + " out of " + String(notebookGrade.maximum));
-    var noteButtons = Array.from(button.querySelectorAll(".matrix-whole-notebook-note"));
-    var visibleNoteTasks = 0;
-    noteButtons.forEach(function (noteButton) {
-      var taskIndex = Number(noteButton.dataset.taskIndex);
+    cells.forEach(function (cell) {
+      cell.classList.toggle("is-max", isMaximum);
+      cell.classList.toggle("is-partial", isPartial);
+      cell.style.removeProperty("--matrix-score-percent");
+      if (isPartial && maximum > 0) {
+        cell.style.setProperty("--matrix-score-percent", Math.max(0, Math.min(100, grade / maximum * 100)) + "%");
+      }
+      var taskIndex = Number(cell.dataset.taskIndex);
+      var noteButton = cell.querySelector(".matrix-whole-task-notes");
       var noteCount = column.artifact ? notesForTask(column, taskIndex).length : 0;
       noteButton.hidden = !noteCount;
-      if (!noteCount) return;
-      visibleNoteTasks += 1;
-      noteButton.textContent = "Task " + String(taskIndex + 1) + " · " + matrixNoteCountText(noteCount);
-      noteButton.title = state.tasks[taskIndex].title;
+      noteButton.textContent = matrixNoteCountText(noteCount);
       noteButton.setAttribute("aria-label", state.tasks[taskIndex].title + ", " + matrixNoteCountText(noteCount));
     });
-    button.querySelector(".matrix-whole-notebook-notes").hidden = !visibleNoteTasks;
+    var gradeControl = gradeMatrix.querySelector(
+      '.matrix-notebook-grade-control[data-student-index="' + studentIndex + '"]'
+    );
+    if (!gradeControl) return;
+    gradeControl.textContent = "Notebook grade: " + String(notebookGrade.grade) + " / " + String(notebookGrade.maximum);
+    gradeControl.setAttribute("aria-label", column.name + ", whole notebook, " +
+      String(notebookGrade.grade) + " out of " + String(notebookGrade.maximum));
   }
 
   function updateMatrixCell(taskIndex, studentIndex) {
@@ -2403,7 +2402,7 @@
   document.addEventListener("pointermove", handleMatrixNotePreviewPointerMove);
 
   function updateMatrixStudent(studentIndex) {
-    if (state.notebookGrades[notebookGradeKey(studentIndex)]) updateWholeNotebookMatrixCell(studentIndex);
+    if (state.notebookGrades[notebookGradeKey(studentIndex)]) updateWholeNotebookMatrixCells(studentIndex);
     else state.tasks.forEach(function (task, taskIndex) {
       updateMatrixCell(taskIndex, studentIndex);
     });
@@ -2476,49 +2475,44 @@
     return td;
   }
 
-  function createWholeNotebookMatrixCell(studentIndex) {
+  function createWholeNotebookTaskMatrixCell(taskIndex, studentIndex) {
     var td = document.createElement("td");
-    td.className = "matrix-whole-notebook-slot " + (state.matrixTransposed ? "is-horizontal" : "is-vertical");
-    if (state.matrixTransposed) td.colSpan = Math.max(1, state.tasks.length);
-    else td.rowSpan = Math.max(1, state.tasks.length);
-    td.style.setProperty("--matrix-task-count", String(Math.max(1, state.tasks.length)));
-    var button = document.createElement("div");
-    button.className = "matrix-cell is-graded is-whole-notebook";
-    button.dataset.studentIndex = String(studentIndex);
-    var gradeControl = document.createElement("button");
-    gradeControl.type = "button";
-    gradeControl.className = "matrix-whole-notebook-grade-control";
-    gradeControl.innerHTML = '<strong class="matrix-cell-grade"></strong>' +
-      '<span class="matrix-whole-notebook-label">Whole notebook</span>';
-    gradeControl.addEventListener("click", function () { openNotebookGradeDialog(studentIndex); });
-    var taskNotes = document.createElement("div");
-    taskNotes.className = "matrix-whole-notebook-notes";
-    taskNotes.hidden = true;
-    state.tasks.forEach(function (_task, taskIndex) {
-      var noteButton = document.createElement("button");
-      noteButton.type = "button";
-      noteButton.className = "matrix-whole-notebook-note";
-      noteButton.dataset.taskIndex = String(taskIndex);
-      noteButton.dataset.studentIndex = String(studentIndex);
-      noteButton.hidden = true;
-      noteButton.addEventListener("pointerenter", function () {
-        cancelMatrixNotePreviewClose();
-        showMatrixNotePreview(noteButton, state.columns[studentIndex], taskIndex);
-      });
-      noteButton.addEventListener("pointerleave", beginMatrixNotePreviewIntent);
-      noteButton.addEventListener("focus", function () {
-        cancelMatrixNotePreviewClose();
-        showMatrixNotePreview(noteButton, state.columns[studentIndex], taskIndex);
-      });
-      noteButton.addEventListener("blur", hideMatrixNotePreview);
-      noteButton.addEventListener("click", function () {
-        hideMatrixNotePreview();
-        openMatrixCellDetails(taskIndex, studentIndex);
-      });
-      taskNotes.appendChild(noteButton);
+    td.className = "matrix-whole-notebook-task-slot " + (state.matrixTransposed ? "is-horizontal" : "is-vertical");
+    if (taskIndex === state.tasks.length - 1) td.classList.add("is-last");
+    var cell = document.createElement("div");
+    cell.className = "matrix-cell is-graded is-whole-notebook-task";
+    cell.dataset.taskIndex = String(taskIndex);
+    cell.dataset.studentIndex = String(studentIndex);
+    if (taskIndex === Math.floor(state.tasks.length / 2)) {
+      var gradeControl = document.createElement("button");
+      gradeControl.type = "button";
+      gradeControl.className = "matrix-notebook-grade-control";
+      gradeControl.dataset.studentIndex = String(studentIndex);
+      gradeControl.addEventListener("click", function () { openNotebookGradeDialog(studentIndex); });
+      cell.appendChild(gradeControl);
+    }
+    var noteButton = document.createElement("button");
+    noteButton.type = "button";
+    noteButton.className = "matrix-whole-task-notes";
+    noteButton.dataset.taskIndex = String(taskIndex);
+    noteButton.dataset.studentIndex = String(studentIndex);
+    noteButton.hidden = true;
+    noteButton.addEventListener("pointerenter", function () {
+      cancelMatrixNotePreviewClose();
+      showMatrixNotePreview(noteButton, state.columns[studentIndex], taskIndex);
     });
-    button.append(gradeControl, taskNotes);
-    td.appendChild(button);
+    noteButton.addEventListener("pointerleave", beginMatrixNotePreviewIntent);
+    noteButton.addEventListener("focus", function () {
+      cancelMatrixNotePreviewClose();
+      showMatrixNotePreview(noteButton, state.columns[studentIndex], taskIndex);
+    });
+    noteButton.addEventListener("blur", hideMatrixNotePreview);
+    noteButton.addEventListener("click", function () {
+      hideMatrixNotePreview();
+      openMatrixCellDetails(taskIndex, studentIndex);
+    });
+    cell.appendChild(noteButton);
+    td.appendChild(cell);
     return td;
   }
 
@@ -2578,13 +2572,15 @@
       if (state.matrixTransposed) {
         var transposedStudentIndex = rowIndex;
         if (state.notebookGrades[notebookGradeKey(transposedStudentIndex)]) {
-          row.appendChild(createWholeNotebookMatrixCell(transposedStudentIndex));
+          headerItems.forEach(function (_task, taskIndex) {
+            row.appendChild(createWholeNotebookTaskMatrixCell(taskIndex, transposedStudentIndex));
+          });
         } else headerItems.forEach(function (_task, taskIndex) {
           row.appendChild(createTaskMatrixCell(taskIndex, transposedStudentIndex));
         });
       } else headerItems.forEach(function (_column, studentIndex) {
         if (state.notebookGrades[notebookGradeKey(studentIndex)]) {
-          if (rowIndex === 0) row.appendChild(createWholeNotebookMatrixCell(studentIndex));
+          row.appendChild(createWholeNotebookTaskMatrixCell(rowIndex, studentIndex));
         } else row.appendChild(createTaskMatrixCell(rowIndex, studentIndex));
       });
       body.appendChild(row);

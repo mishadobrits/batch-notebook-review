@@ -353,7 +353,7 @@
     border-radius: 0;
     text-align: left;
   }
-  .matrix-cell:not(.is-whole-notebook):hover:not(:disabled) { border: 0; }
+  .matrix-cell:not(.is-whole-notebook-task):hover:not(:disabled) { border: 0; }
   .matrix-cell.is-ungraded { background: #fff; box-shadow: none; }
   .matrix-cell.is-graded { background: var(--success-soft); }
   .matrix-cell.is-graded.is-partial {
@@ -361,37 +361,35 @@
   }
   .matrix-cell.is-automatic { background: #e9ecef; }
   .matrix-cell.is-loading { background: #f4f6f8; color: var(--muted); }
-  .matrix-whole-notebook-slot.is-vertical .matrix-cell { height: 100%; min-height: calc(5.3rem * var(--matrix-task-count)); }
-  .matrix-cell.is-whole-notebook {
+  .matrix-whole-notebook-task-slot.is-horizontal:not(.is-last) { border-right-color: transparent; }
+  .matrix-whole-notebook-task-slot.is-vertical:not(.is-last) { border-bottom-color: transparent; }
+  .matrix-cell.is-whole-notebook-task {
+    height: 100%;
     justify-content: center;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 0.35rem;
     text-align: center;
   }
-  .matrix-whole-notebook-slot.is-horizontal .matrix-cell { flex-direction: row; }
-  .matrix-whole-notebook-slot.is-vertical .matrix-cell { flex-direction: column; }
-  .matrix-whole-notebook-grade-control {
+  .matrix-notebook-grade-control,
+  .matrix-whole-task-notes {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: center;
-    gap: 0.55rem;
-    padding: 0.35rem 0.5rem;
+    max-width: 100%;
+    padding: 0.25rem 0.4rem;
     border: 0;
     background: transparent;
     color: inherit;
   }
-  .matrix-whole-notebook-grade-control:hover:not(:disabled) { border: 0; background: rgba(255,255,255,0.42); }
-  .matrix-whole-notebook-slot.is-vertical .matrix-whole-notebook-grade-control { width: 100%; flex-direction: column; align-items: center; }
-  .matrix-whole-notebook-slot.is-vertical .matrix-whole-notebook-label { display: none; }
-  .matrix-whole-notebook-label { color: var(--muted); font-size: 0.86rem; }
-  .matrix-whole-notebook-notes { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; }
-  .matrix-whole-notebook-slot.is-vertical .matrix-whole-notebook-notes { width: 100%; flex-direction: column; align-items: stretch; }
-  .matrix-whole-notebook-note {
-    padding: 0.3rem 0.5rem;
-    border-color: color-mix(in oklab, var(--line), var(--ink) 12%);
-    background: rgba(255,255,255,0.64);
-    font-size: 0.78rem;
+  .matrix-notebook-grade-control { font-weight: 750; }
+  .matrix-notebook-grade-control:hover:not(:disabled) { border: 0; background: rgba(255,255,255,0.42); }
+  .matrix-whole-task-notes {
+    color: var(--muted);
+    font-size: 0.86rem;
     white-space: nowrap;
   }
+  .matrix-whole-task-notes:hover,
+  .matrix-whole-task-notes:focus-visible { color: var(--accent); text-decoration: underline; }
   .matrix-cell-grade { font-weight: 750; }
   .matrix-cell-notes { color: var(--muted); font-size: 0.86rem; }
   .matrix-cell-notes:hover,
@@ -768,7 +766,7 @@
   <script src="./notebook-diff.js?v=standalone-diff-regex-1"></script>
   <script src="./multi-notebook-core.js?v=measured-output-4"></script>
   <script src="./multi-notebook-cache.js?v=decoded-neighbors-6"></script>
-  <script src="./multi-notebook-grader.js?v=whole-notebook-task-notes-1"></script>
+  <script src="./multi-notebook-grader.js?v=whole-notebook-task-cells-1"></script>
   <script src="./multi-notebook-rooms.js?v=server-viewpoint-1"></script>
 </body>
 </html>
