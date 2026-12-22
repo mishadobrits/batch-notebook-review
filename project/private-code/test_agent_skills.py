@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import shutil
 import sys
@@ -20,17 +21,31 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 CREATE_SCRIPTS = REPOSITORY / ".agents/skills/batch-notebook-create-room/scripts"
 JOIN_SCRIPTS = REPOSITORY / ".agents/skills/batch-notebook-join-room/scripts"
 CONTROL_SCRIPTS = REPOSITORY / ".agents/skills/batch-notebook-control-room/scripts"
-# Keep the portable skill modules ahead of private test helpers.  The latter
-# contains server-only viewpoint utilities and must not shadow the canonical
-# control-room skill during these integration tests.
-sys.path[:0] = [str(scripts) for scripts in (CREATE_SCRIPTS, JOIN_SCRIPTS, CONTROL_SCRIPTS, Path(__file__).parent)]
 
-import create_room  # noqa: E402
-import join_room  # noqa: E402
-import render_task_ranges  # noqa: E402
-import room_control  # noqa: E402
-import task_ranges  # noqa: E402
-from multi_notebook_grader_server import RoomStore, make_handler  # noqa: E402
+
+def load_module(alias: str, path: Path):
+    """Load a skill script without claiming its generic filename globally."""
+    spec = importlib.util.spec_from_file_location(alias, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[alias] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+original_path = sys.path[:]
+try:
+    sys.path[:0] = [str(scripts) for scripts in (CREATE_SCRIPTS, JOIN_SCRIPTS, Path(__file__).parent)]
+    import create_room  # noqa: E402
+    import join_room  # noqa: E402
+    import render_task_ranges  # noqa: E402
+    import task_ranges  # noqa: E402
+    from multi_notebook_grader_server import RoomStore, make_handler  # noqa: E402
+finally:
+    sys.path[:] = original_path
+
+room_control = load_module("batch_notebook_control_room", CONTROL_SCRIPTS / "room_control.py")
 
 
 def notebook(cells):

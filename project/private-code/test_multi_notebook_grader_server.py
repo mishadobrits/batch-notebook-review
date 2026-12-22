@@ -138,6 +138,21 @@ class RoomStoreTests(unittest.TestCase):
         self.assertEqual(caught.exception.status, 409)
         self.assertEqual(self.fx.store.admin_manifest(self.fx.room["id"]), manifest)
 
+    def test_non_finite_points_and_grades_are_rejected(self):
+        room = self.fx.store.create_room("Invalid numbers")
+        payload = {
+            "base": notebook_manifest("base.ipynb", self.fx.base),
+            "students": [{"student_name": "Alice", **notebook_manifest("alice.ipynb", self.fx.student_a)}],
+            "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": float("inf")}],
+        }
+        with self.assertRaises(ApiError) as caught:
+            self.fx.store.setup_room(room["id"], payload, "Owner")
+        self.assertEqual(caught.exception.status, 400)
+
+        with self.assertRaises(ApiError) as caught:
+            self.fx.store._clean_grade({"grade": float("nan")}, maximum=10, task=True)
+        self.assertEqual(caught.exception.status, 400)
+
     def test_exact_hash_multiset_and_generic_failure(self):
         access = self.fx.access()
         self.assertEqual({item["role"] for item in access["mappings"]}, {"base", "student"})
@@ -396,9 +411,42 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("HttpOnly", cookie)
         self.assertIn("Secure", cookie)
         self.assertIn("SameSite=Strict", cookie)
+        self.assertIn(f'Path=/api/v1/rooms/{self.fx.room["id"]}', cookie)
         status, _, workspace = self.request("GET", f'/api/v1/rooms/{self.fx.room["id"]}/workspace', headers={"Cookie": cookie.split(";", 1)[0]})
         self.assertEqual(status, 200)
         self.assertNotIn("Alice", json.dumps(workspace))
+
+    def test_browser_cookies_for_two_rooms_do_not_overwrite_each_other(self):
+        second = self.fx.store.create_room("Second room")
+        self.fx.store.setup_room(second["id"], {
+            "base": notebook_manifest("base.ipynb", self.fx.base),
+            "students": [
+                {"student_name": "Alice", **notebook_manifest("alice.ipynb", self.fx.student_a)},
+                {"student_name": "Bob", **notebook_manifest("bob.ipynb", self.fx.student_b)},
+            ],
+            "tasks": [{"start_cell_id": "task-one", "end_cell_id": "base-code", "points": 10}],
+        }, "Owner")
+        second_invitation = self.fx.store.finalize_room(second["id"], "Owner")["invitation"]
+
+        cookies = []
+        for room_id, invitation in (
+            (self.fx.room["id"], self.fx.finalized["invitation"]),
+            (second["id"], second_invitation),
+        ):
+            status, headers, _ = self.request(
+                "POST", f"/api/v1/rooms/{room_id}/access", self.access_body("browser"),
+                {"Authorization": f"Bearer {invitation}"},
+            )
+            self.assertEqual(status, 200)
+            cookies.append(headers["Set-Cookie"].split(";", 1)[0])
+
+        self.assertNotEqual(cookies[0].split("=", 1)[0], cookies[1].split("=", 1)[0])
+        cookie_header = "; ".join(cookies)
+        for room_id in (self.fx.room["id"], second["id"]):
+            status, _, _ = self.request(
+                "GET", f"/api/v1/rooms/{room_id}/workspace", headers={"Cookie": cookie_header},
+            )
+            self.assertEqual(status, 200)
 
     def test_agent_token_and_generic_hash_mismatch(self):
         status, _, result = self.request("POST", f'/api/v1/rooms/{self.fx.room["id"]}/access', self.access_body("agent"), {

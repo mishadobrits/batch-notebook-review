@@ -9,6 +9,7 @@ import collections
 import hashlib
 import hmac
 import json
+import math
 import mimetypes
 import os
 import re
@@ -27,7 +28,7 @@ from urllib.parse import unquote, urlparse
 
 
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
-SESSION_COOKIE = "multi_notebook_room_session"
+SESSION_COOKIE_PREFIX = "multi_notebook_room_session_"
 HASH_MISMATCH_MESSAGE = "The current set of hashes is incorrect."
 ROOM_NAME_RE = re.compile(r"\s+")
 HEX_SHA256_RE = re.compile(r"[0-9a-f]{64}")
@@ -48,7 +49,12 @@ def now_iso() -> str:
 
 
 def compact_json(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def session_cookie_name(room_id: str) -> str:
+    """Keep browser sessions independent for every room."""
+    return SESSION_COOKIE_PREFIX + room_id.replace("-", "")
 
 
 def token_digest(token: str) -> str:
@@ -540,12 +546,21 @@ class RoomStore:
                 raise ApiError(HTTPStatus.BAD_REQUEST, "Task ranges must be ordered and non-overlapping")
             previous_end = indexes[end]
             points = item.get("points")
-            if isinstance(points, bool) or not isinstance(points, (int, float)) or not float(points) >= 0:
-                raise ApiError(HTTPStatus.BAD_REQUEST, f"tasks[{index}].points must be a non-negative number")
+            try:
+                numeric_points = float(points)
+            except (TypeError, ValueError, OverflowError):
+                numeric_points = math.nan
+            if (
+                isinstance(points, bool)
+                or not isinstance(points, (int, float))
+                or not math.isfinite(numeric_points)
+                or numeric_points < 0
+            ):
+                raise ApiError(HTTPStatus.BAD_REQUEST, f"tasks[{index}].points must be a finite non-negative number")
             number, title = task_title(by_id[start], index)
             result.append({
                 "id": f"task-cell-{start}", "position": index, "number": number, "title": title,
-                "points": float(points), "start_cell_id": start, "end_cell_id": end,
+                "points": numeric_points, "start_cell_id": start, "end_cell_id": end,
             })
         return result
 
@@ -962,7 +977,18 @@ class RoomStore:
         if not isinstance(value, dict):
             raise ApiError(HTTPStatus.BAD_REQUEST, "grade must be an object")
         grade = value.get("grade")
-        if isinstance(grade, bool) or not isinstance(grade, (int, float)) or not 0 <= float(grade) <= float(maximum):
+        try:
+            numeric_grade = float(grade)
+            numeric_maximum = float(maximum)
+        except (TypeError, ValueError, OverflowError):
+            numeric_grade = numeric_maximum = math.nan
+        if (
+            isinstance(grade, bool)
+            or not isinstance(grade, (int, float))
+            or not math.isfinite(numeric_grade)
+            or not math.isfinite(numeric_maximum)
+            or not 0 <= numeric_grade <= numeric_maximum
+        ):
             raise ApiError(HTTPStatus.BAD_REQUEST, f"grade must be between 0 and {maximum:g}")
         comment = value.get("comment", "")
         if not isinstance(comment, str):
@@ -972,14 +998,23 @@ class RoomStore:
         if source not in allowed:
             raise ApiError(HTTPStatus.BAD_REQUEST, "Unsupported grade source")
         result = {
-            "grade": float(grade), "comment": comment, "source": source,
+            "grade": numeric_grade, "comment": comment, "source": source,
             "graded_at": value.get("graded_at") or value.get("gradedAt") or now_iso(),
         }
         if not task:
             declared_maximum = value.get("maximum", maximum)
-            if isinstance(declared_maximum, bool) or not isinstance(declared_maximum, (int, float)) or not grade <= declared_maximum <= maximum:
+            try:
+                numeric_declared_maximum = float(declared_maximum)
+            except (TypeError, ValueError, OverflowError):
+                numeric_declared_maximum = math.nan
+            if (
+                isinstance(declared_maximum, bool)
+                or not isinstance(declared_maximum, (int, float))
+                or not math.isfinite(numeric_declared_maximum)
+                or not numeric_grade <= numeric_declared_maximum <= numeric_maximum
+            ):
                 raise ApiError(HTTPStatus.BAD_REQUEST, "Invalid whole-notebook maximum")
-            result["maximum"] = float(declared_maximum)
+            result["maximum"] = numeric_declared_maximum
         return result
 
     def _ensure_mutable_submission(self, db: sqlite3.Connection, room_id: str, handle: str) -> None:
@@ -1137,7 +1172,7 @@ def make_handler(
         server_version = "MultiNotebookRooms/1"
 
         def _json(self, status: int, value: Any, *, headers: dict[str, str] | None = None) -> None:
-            payload = json.dumps(value, ensure_ascii=False).encode("utf-8")
+            payload = json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
@@ -1173,7 +1208,7 @@ def make_handler(
             if not token:
                 try:
                     cookie = SimpleCookie(self.headers.get("Cookie", ""))
-                    morsel = cookie.get(SESSION_COOKIE)
+                    morsel = cookie.get(session_cookie_name(room_id))
                     token = morsel.value if morsel else None
                 except CookieError:
                     token = None
@@ -1293,7 +1328,9 @@ def make_handler(
                     if result["session_type"] == "browser":
                         secure = "; Secure" if secure_cookies else ""
                         headers["Set-Cookie"] = (
-                            f"{SESSION_COOKIE}={result['token']}; Path=/; Max-Age={TOKEN_TTL_SECONDS}; HttpOnly; SameSite=Strict{secure}"
+                            f"{session_cookie_name(room_id)}={result['token']}; "
+                            f"Path=/api/v1/rooms/{room_id}; Max-Age={TOKEN_TTL_SECONDS}; "
+                            f"HttpOnly; SameSite=Strict{secure}"
                         )
                     response = dict(result)
                     if result["session_type"] == "browser":
