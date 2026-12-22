@@ -114,7 +114,7 @@ requireText("docs/multi-notebook-grader.html", [
   "multi-notebook-grader.js?v=room-grade-bootstrap-1",
   "multi-notebook-rooms.js?v=room-grade-bootstrap-1",
   "White = not graded. Green with no grade shown = maximum grade. Gray = automatic zero because no diff was detected.",
-  "padding: 0 1rem 1rem;",
+  "padding: 0.5rem 1rem 1rem;",
   ".matrix-legend { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.9rem; text-align: center; }",
   ".matrix-whole-notebook-task-slot.is-horizontal:not(.is-last)",
   ".matrix-whole-notebook-task-slot.is-vertical:not(.is-last)",
